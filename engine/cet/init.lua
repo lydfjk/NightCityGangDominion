@@ -1,17 +1,19 @@
 local Diagnostics = require("ngd_cet_diagnostics")
 local Core = require("core")
 
-local release = "0.7.0"
+local release = "0.7.1"
 local probe
 local overlayOpen = false
 
 local function log(message)
-    print("[NGD " .. release .. "] " .. message)
+    local line = "[NGD " .. release .. "] " .. message
+    print(line)
+    if spdlog and type(spdlog.info) == "function" then spdlog.info(line) end
 end
 
 registerForEvent("onInit", function()
     local ok, runtime = pcall(Diagnostics.new, Core, {
-        game = Game, game_time = GameTime, singleton = GetSingleton, defined = IsDefined,
+        game = Game, game_time = GameTime, singleton = GetSingleton, defined = IsDefined, wall_time = os.time,
     }, log)
     if not ok then
         log("core initialization failed")
@@ -40,7 +42,7 @@ registerForEvent("onOverlayClose", function() overlayOpen = false end)
 
 registerForEvent("onDraw", function()
     if not overlayOpen then return end
-    if ImGui.Begin("Night City: Gang Dominion " .. release) then
+    if ImGui.Begin("Night City: Gang Dominion " .. release, true, ImGuiWindowFlags.AlwaysAutoResize) then
         ImGui.Text("CET diagnostics / read-only")
         if probe then
             ImGui.Text("Core schema " .. probe.core_version .. " | Factions " .. probe.factions)

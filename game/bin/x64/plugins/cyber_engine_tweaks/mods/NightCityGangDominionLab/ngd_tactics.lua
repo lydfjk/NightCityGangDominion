@@ -80,8 +80,22 @@ function A.plan(a,o)
   a.last_lane=o.target_lane;a.last_seen_tick=tick;a.observed=true
  elseif not a.observed or tick-a.last_seen_tick>math.min(A.MAX_MEMORY,1+a.level+math.floor(a.phase/2)) then a.last_lane=nil;a.pattern="none";a.pattern_count=0;a.observed=false end
  a.last_tick=tick
- local living,weak,ready,exposed_weak=0,0,0,0;local support_target
- for _,r in ipairs(a.roster)do local u=o.units[r.id];if u.alive then living=living+1;if u.hp<=profile.nerve+.12 then weak=weak+1;if not u.in_cover then exposed_weak=exposed_weak+1;if (u.ammo<=.08 or not u.can_cover) and (not support_target or u.hp<o.units[support_target].hp) then support_target=r.id end end end;if u.can_engage and u.ammo>.08 then ready=ready+1 end end end
+ local living,weak,ready=0,0,0
+ local support_target,cover_needed
+ for _,r in ipairs(a.roster)do
+  local u=o.units[r.id]
+  if u.alive then
+   living=living+1
+   if u.hp<=profile.nerve+.12 then
+    weak=weak+1
+    if not u.in_cover and (u.ammo<=.08 or not u.can_cover) and (not support_target or u.hp<o.units[support_target].hp) then
+     support_target=r.id
+    end
+   end
+   if u.can_engage and u.ammo>.08 then ready=ready+1 end
+   if (u.ammo<=.08 and u.can_reload) or (u.suppressed and not u.in_cover and u.can_cover) then cover_needed=true end
+  end
+ end
  local mode="hold";local threshold=({4,3,2})[a.level];local pattern=a.pattern_count>=threshold and a.pattern or "none"
  if o.target_visible then mode=(pattern=="cover" and "adapt_reposition" or pattern=="hack" and "adapt_disrupt" or pattern=="rush" and "adapt_hold" or pattern=="heal" and "adapt_pressure" or "engage")
  elseif a.last_lane then mode="search" else mode="regroup" end
@@ -90,14 +104,15 @@ function A.plan(a,o)
  if squad_retreat and a.mode~="baseline" then mode="withdraw" end
  if a.mode=="baseline" then mode=o.target_visible and "engage" or "idle" end
  local actions={};local moved,supports,interferes,pressures=0,0,0,0
- -- Assign a single pressure duty from currently eligible members instead of stacking
- -- redundant actions. Prefer an equipped role; after repeated rush/heal a regular can cover.
+ -- The highest level covers vulnerable teammates or interrupts observed recovery with
+ -- one shooter. The remaining members keep their own firing, cover and reload orders.
+ local screen=a.level==3 and (o.target_action=="heal" or o.target_action=="engage" and cover_needed)
  local pressure_unit,pressure_score
- if a.mode=="coordinated" and a.level>=2 and o.target_visible and ready>=2 and (o.target_action=="rush" or pattern=="heal") then
+ if a.mode=="coordinated" and a.level>=2 and o.target_visible and ready>=2 and (o.target_action=="rush" or pattern=="heal" or screen) then
   for _,r in ipairs(a.roster)do local u=o.units[r.id]
    if u.alive and u.can_engage and u.ammo>.24 and (u.in_cover or not u.suppressed) and u.hp>=.45 then
     local equipped=r.role=="heavy" or r.role=="elite_max_tier" or r.role=="elite_implant_tier"
-    if equipped or ready>=3 and a.level==3 and pattern=="rush" then
+    if equipped or screen or ready>=3 and a.level==3 and pattern=="rush" then
      local score=(equipped and 2 or 0)+u.hp+(u.in_cover and .25 or 0)
      if not pressure_score or score>pressure_score then pressure_score=score;pressure_unit=r.id end
     end
@@ -122,7 +137,7 @@ function A.plan(a,o)
     else action="hold" end
    elseif r.role=="netrunner" and a.level>=2 and (o.target_action=="hack" or pattern=="hack") and u.can_interfere and tick>=c.interfere and interferes==0 then
     action="interfere";c.interfere=tick+(a.level==3 and 3 or 5);interferes=interferes+1
-   elseif (r.role=="support" or profile.bias=="support" and r.role=="standard") and u.can_support and exposed_weak>0 and support_target and support_target~=r.id and supports==0 and tick>=c.regroup then
+   elseif (r.role=="support" or profile.bias=="support" and r.role=="standard") and u.can_support and support_target and support_target~=r.id and supports==0 and tick>=c.regroup then
     action="support";target=support_target;c.regroup=tick+3;supports=supports+1
    elseif (mode=="adapt_reposition" or profile.bias=="reposition" and o.target_action=="cover" or not u.can_engage or r.role=="scout") and u.hp>=.65 and u.reposition_lane and (u.reposition_cover==true or not u.can_engage and not u.in_cover) and tick>=c.reposition and moved<reposition_limit and (ready>=2 or not u.can_engage) and a.level>=2 and mode~="adapt_hold" then
     action="reposition";target=u.reposition_lane;moved=moved+1;c.reposition=tick+3

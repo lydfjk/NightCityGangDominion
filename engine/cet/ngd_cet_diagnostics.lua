@@ -2,8 +2,8 @@
 local Diagnostics = {}
 Diagnostics.__index = Diagnostics
 
-local SAMPLE_PERIOD = 0.5
 local MAX_FRAME = 5
+local MAX_WALL_TIME = 9007199254740991
 
 local function read(kind, callback)
     local ok, value = pcall(callback)
@@ -78,7 +78,7 @@ function Diagnostics.new(core, api, log)
     assert(core.validate(lab))
     local self = setmetatable({
         api = api, log = log, gate = core.threats.gate, enabled = true,
-        elapsed = SAMPLE_PERIOD, status = "waiting", core_version = core.VERSION,
+        status = "waiting", core_version = core.VERSION,
         factions = #core.registry.ids, lab_hour = lab.hour, samples = 0,
     }, Diagnostics)
     log("core=" .. self.core_version .. " factions=" .. self.factions .. " mode=read-only")
@@ -88,25 +88,32 @@ end
 function Diagnostics:loading_progress(progress)
     if type(progress) == "number" and progress >= 0 and progress <= 1 then
         self.loading = progress < 1
-        self.elapsed = SAMPLE_PERIOD
     end
 end
 
 function Diagnostics:update(delta)
     if not self.enabled or self.stopped then return end
     if type(delta) ~= "number" or delta ~= delta or delta < 0 or delta > MAX_FRAME then
-        self.elapsed = SAMPLE_PERIOD
         self.snapshot, self.status = nil, "frame gap"
         return
     end
-    self.elapsed = self.elapsed + delta
-    if self.elapsed < SAMPLE_PERIOD then return end
-    self.elapsed = 0
+    -- CET's frame delta is unsuitable as a rate limit during loading. Wall seconds
+    -- only throttle sampling and never feed the simulation's clock.
+    local now = read("number", self.api.wall_time)
+    if not integer(now, MAX_WALL_TIME) then
+        self.snapshot, self.status = nil, "sample timer unavailable"
+        return
+    end
+    if self.last_sample == now then return end
+    self.last_sample = now
     local state = Diagnostics.read(self.api, self.loading)
     self.samples = self.samples + 1
     self.snapshot = state
     local _, reason = self.gate(state)
-    self.status = reason or "gameplay disabled"
+    if state.pregame == true then self.status = "main menu"
+    elseif state.loading == true then self.status = "loading"
+    elseif state.paused == true then self.status = "paused"
+    else self.status = reason and "unverified " .. reason or "gameplay disabled" end
     local summary = table.concat({
         "pregame=" .. signal(state.pregame), "player=" .. signal(state.player_present),
         "attached=" .. signal(state.player_attached), "alive=" .. signal(state.player_alive),
@@ -116,6 +123,7 @@ function Diagnostics:update(delta)
     }, " ")
     if self.last_summary ~= summary then
         self.last_summary = summary
+        if state.game_seconds ~= nil then summary = summary .. " game_seconds=" .. state.game_seconds end
         self.log(summary)
     end
 end
@@ -125,13 +133,14 @@ function Diagnostics:set_enabled(enabled)
     self.enabled = enabled == true
     self.snapshot, self.last_summary, self.loading = nil, nil, nil
     self.status = self.enabled and "waiting" or "disabled"
-    self.elapsed = SAMPLE_PERIOD
+    self.last_sample = nil
     self.log(self.enabled and "sampling enabled" or "sampling disabled")
 end
 
 function Diagnostics:shutdown()
     if self.stopped then return end
-    self:set_enabled(false)
+    self.enabled = false
+    self.snapshot, self.loading, self.last_summary = nil, nil, nil
     self.stopped = true
     self.log("shutdown samples=" .. self.samples)
 end

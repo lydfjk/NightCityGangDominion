@@ -29,7 +29,15 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def staging_directory(path):
+    path = path.resolve()
+    if any((parent / "bin/x64/Cyberpunk2077.exe").is_file() for parent in (path, *path.parents)):
+        raise ValueError("Choose a staging or output directory outside the game")
+    return path
+
+
 def build(output_dir):
+    output_dir = staging_directory(output_dir)
     sources = {path.name: path.read_bytes() for path in CET.glob("*.lua")}
     sources.update({name: (LAB / name).read_bytes() for name in CORE_FILES})
     if sources.keys() != PAYLOAD_FILES:
@@ -70,7 +78,7 @@ def read_package(archive):
             raise ValueError("Archive size or CRC check failed")
         files = {name: package.read(f"{MOD}/{name}") for name in PAYLOAD_FILES | {MANIFEST}}
     spec = json.loads(files[MANIFEST])
-    if (spec.get("format"), spec.get("mod"), spec.get("mode")) != (1, MOD, "read-only"):
+    if not isinstance(spec, dict) or (spec.get("format"), spec.get("mod"), spec.get("mode")) != (1, MOD, "read-only"):
         raise ValueError("Manifest identity mismatch")
     if spec.get("files") != {name: digest(files[name]) for name in PAYLOAD_FILES}:
         raise ValueError("Manifest file digest mismatch")
@@ -114,11 +122,11 @@ def rollback(archive, parent, backup_parent):
         path = target / name
         if path != path.resolve() or not path.is_file() or path.read_bytes() != data:
             raise ValueError(f"Installed file differs from package: {name}")
-    backup_parent.mkdir(parents=True, exist_ok=True)
-    backup_parent = backup_parent.resolve()
     game_root = parent.parents[len(MODS_DIR.parts) - 1]
+    backup_parent = backup_parent.resolve()
     if backup_parent.is_relative_to(game_root):
         raise ValueError("Choose a rollback folder outside the game")
+    backup_parent.mkdir(parents=True, exist_ok=True)
     backup = backup_parent / f"{MOD}-{time.time_ns()}"
     target.rename(backup)
     print(backup)
@@ -149,8 +157,9 @@ def main():
             print(f"Verified {len(files)} mod-owned files")
         elif args.command == "stage":
             files = read_package(args.archive)
-            args.directory.mkdir(parents=True, exist_ok=True)
-            publish(files, args.directory.resolve())
+            directory = staging_directory(args.directory)
+            directory.mkdir(parents=True, exist_ok=True)
+            publish(files, directory)
         elif args.command == "deploy":
             publish(read_package(args.archive), installed_mods(args.game_root))
         else:

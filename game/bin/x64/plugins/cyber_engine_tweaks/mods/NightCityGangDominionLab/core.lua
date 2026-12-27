@@ -1,15 +1,16 @@
--- Night City: Gang Dominion 0.6. Original, engine-independent Lua simulation.
+-- Night City: Gang Dominion. Original, engine-independent Lua simulation.
 local R=require("ngd_registry")
 local T=require("ngd_territory");local Q=require("ngd_missions");local L=require("ngd_logistics");local C=require("ngd_career");L.build(R)
 local H=require("ngd_threats")
 local F=require("ngd_field");local G=require("ngd_mobile");local A=require("ngd_tactics");local J=require("ngd_interactions")
 local I=require("ngd_incidents")
-local M={VERSION=6,STEP_HOURS=6,registry=R,career=C,logistics=L,territory=T,missions=Q,threats=H,field=F,mobile=G,tactics=A,interactions=J}
+local M={VERSION=7,STEP_HOURS=6,registry=R,career=C,logistics=L,territory=T,missions=Q,threats=H,field=F,mobile=G,tactics=A,interactions=J}
 local function clone(t) if type(t)~="table" then return t end;local c={};for k,v in pairs(t) do c[k]=clone(v) end;return c end
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
 local function sorted(t) local a={};for k in pairs(t) do a[#a+1]=k end;table.sort(a);return a end
 local ids=R.ids
 local function finite(n) return type(n)=="number" and n==n and n~=math.huge and n~=-math.huge end
+local function tactical_level(level) return finite(level) and level%1==0 and level>=1 and level<=3 end
 local function pay(f,c,s) local a,b=math.min(f.cash,c),math.min(f.supply,s);f.cash=f.cash-a;f.supply=f.supply-b;return a,b end
 local function event(s,kind,fields)
  local e=fields or {};e.hour=s.hour;e.kind=kind;s.events[#s.events+1]=e
@@ -47,7 +48,7 @@ local function attacking(s,id) for _,o in pairs(s.active) do if o.attacker==id t
 local function check(s)
  assert(s.version==M.VERSION and s.lab_only and s.scenario==R.mode,"unsupported or non-lab snapshot")
  assert(finite(s.hour) and s.hour>=0 and s.hour%6==0 and finite(s.rng) and s.rng>=1 and s.rng<2147483647 and s.rng%1==0,"clock/rng")
- assert(s.intensity>=1 and s.intensity<=3 and s.npc_cap>=1 and s.npc_cap<=64,"settings")
+ assert(s.intensity>=1 and s.intensity<=3 and s.npc_cap>=1 and s.npc_cap<=64 and tactical_level(s.tactical_level),"settings")
  assert(#sorted(s.factions)==11 and #sorted(s.nodes)==50 and #sorted(s.relations)==55,"registry size")
  local activeNodes,seenAttack={},{};local claims={}
  for id,f in pairs(s.factions) do
@@ -78,6 +79,14 @@ local function check(s)
    assert(o.kind=="skirmish" and (r.status=="peace" or r.status=="war") or o.kind=="territorial" and r.status=="war","treaty violation")
   end
   assert(o.attack_alloc>=0 and o.defense_alloc>=0,"allocation")
+  if o.field_control~=nil then
+   local control=o.field_control
+   assert(type(control)=="table" and o.kind=="territorial" and o.phases==4,"field control operation")
+   assert(control.lease=="operation:"..id..":attack" or control.lease=="operation:"..id..":defense","field control lease")
+   local side=control.lease:match("([^:]+)$")
+   assert(finite(control.wave) and control.wave%1==0 and control.wave>=1 and control.wave<=o.waves[side],"field control wave")
+   assert(finite(control.hour) and control.hour>=0 and control.hour<=s.hour and control.hour%M.STEP_HOURS==0,"field control time")
+  end
   activeNodes[o.node]=true;seenAttack[o.attacker]=true
  end
  for node,id in pairs(s.node_ops) do assert(s.active[id] and s.active[id].node==node,"stale index") end
@@ -101,12 +110,19 @@ function M.restore(t)
  end
  if s.version==4 and s.lab_only and s.scenario==R.mode then H.init(s);s.runtime_remainder=0;s.version=5 end
  if s.version==5 and s.lab_only and s.scenario==R.mode then F.init(s);G.init(s);if s.threats.active then local a=s.threats.active;I.init(a);if a.state=="active" then I.ack(a,s.threats.clock)end end;s.version=6 end
+ if s.version==6 and s.lab_only and s.scenario==R.mode then
+  -- Preserve the previous field level for this campaign. Future settings are independent.
+  s.tactical_level=s.intensity;s.version=7
+ end
  check(s);return s
 end
 function M.new(opt)
  opt=opt or {}
+ local level=opt.tactical_level
+ if level==nil then level=2 end
+ assert(tactical_level(level),"invalid tactical level")
  local s={version=M.VERSION,lab_only=true,scenario=R.mode,hour=0,runtime_remainder=0,serial=0,coalition_serial=0,
-  intensity=math.floor(clamp(opt.intensity or 2,1,3)),npc_cap=math.floor(clamp(opt.npc_cap or 16,1,64)),
+  intensity=math.floor(clamp(opt.intensity or 2,1,3)),npc_cap=math.floor(clamp(opt.npc_cap or 16,1,64)),tactical_level=level,
   ai=opt.ai~=false,recovery=opt.recovery~=false,rng=math.floor(clamp(opt.seed or 71,1,2147483646)),
   factions={},nodes={},relations={},active={},completed={},node_ops={},coalitions={},coalition_cooldown={},events={},metrics={},ownership_history={}}
  for _,id in ipairs(ids) do
@@ -189,14 +205,19 @@ function M.threat(s,node,phase)
  local network=(f.headquarters==node) and (1+.22*math.min(8,support)) or 1
  return base*p.fort*T.fort(n)*organization*network*l.quality*(1+.23*(clamp(phase or 1,1,4)-1))
 end
+function M.set_tactical_level(s,level)
+ if not tactical_level(level) then return nil,"invalid tactical level" end
+ s.tactical_level=level
+ return true
+end
 function M.roles(s,id,node,phase)
  local f,l=s.factions[id],R.factions[id].lab;local h=health(f);local p=R.nodes[node];local roles={"standard"}
- if l.heavy and h>=.57 then roles[#roles+1]="heavy" end
- if l.runner and h>=.54 then roles[#roles+1]="netrunner" end
- if l.elite and h>=.72 and phase>=2 then roles[#roles+1]="elite_max_tier" end
- if l.implant and h>=.78 and phase>=3 then roles[#roles+1]="elite_implant_tier" end
+ if l.heavy and h>=.57 and f.supply>=20 then roles[#roles+1]="heavy" end
+ if l.runner and h>=.54 and f.supply>=15 then roles[#roles+1]="netrunner" end
+ if l.elite and h>=.72 and phase>=2 and f.supply>=28 then roles[#roles+1]="elite_max_tier" end
+ if l.implant and h>=.78 and phase>=3 and f.supply>=35 then roles[#roles+1]="elite_implant_tier" end
  local transport=l.road and p.road and "ground_candidate" or "foot"
- if l.air and p.air_candidate and phase>=3 and h>=.82 then transport="av_candidate" end
+ if l.air and p.air_candidate and phase>=3 and h>=.82 and f.supply>=48 then transport="av_candidate" end
  return roles,transport
 end
 function M.unit_plan(s,faction,node,phase)
@@ -326,6 +347,58 @@ local function capture(s,o)
  if o.recovery then f.state="returning";f.headquarters=o.node;f.crisis=true;event(s,"recovery_capture",{faction=o.attacker,node=o.node}) end
  event(s,"capture",{node=o.node,faction=o.attacker,previous=prev})
 end
+local function complete_phase(s,o)
+ o.field_control=nil
+ if o.phase==o.phases then
+  capture(s,o)
+ else
+  o.phase=o.phase+1;o.progress=0;o.best=0;o.stalled=0
+  F.reconcile(s)
+  event(s,"phase",{op=o.id,phase=o.phase})
+ end
+end
+
+local bastion_goals={
+ {name="entry",seconds=6}, {name="perimeter",seconds=10},
+ {name="strongpoint",seconds=14}, {name="command_post",seconds=18},
+}
+
+-- The synthetic runtime supplies the verified scene and the active lease.
+function M.observe_bastion(s,id,observation)
+ local lease=s.field.leases[id]
+ local o=lease and lease.kind=="operation" and s.active[lease.source]
+ if not o or o.kind~="territorial" or not o.player or o.phases~=#bastion_goals
+  or o.phase~=lease.phase or o.arrives>s.hour or lease.status~="reserved" then
+  return nil,"no authorized bastion phase"
+ end
+ local goal=bastion_goals[o.phase]
+ local frame=observation
+ if type(frame)~="table" or frame.synthetic~=true or frame.verified~=true or frame.phase~=o.phase
+  or frame.goal~=goal.name or frame.wave~=lease.wave or not finite(frame.tick) or frame.tick%1~=0
+  or frame.tick<=(lease.goal_tick or 0) or frame.tick>1e9
+  or not finite(frame.dt) or frame.dt<=0 or frame.dt>1
+  or type(frame.held)~="boolean" or type(frame.contested)~="boolean" then
+  return nil,"invalid bastion observation"
+ end
+ lease.goal_tick=frame.tick
+ o.field_control={lease=id,wave=lease.wave,hour=s.hour}
+ local phase=o.phase
+ if frame.held and not frame.contested then
+  -- Use an equivalent unit of progress in both modes so leaving resumes at the same phase.
+  o.progress=math.min(100,math.max(0,o.progress)+100*frame.dt/goal.seconds)
+  if o.progress>=100-1e-8 then complete_phase(s,o) end
+ end
+ return {phase=phase,goal=goal.name,progress=o.progress,advanced=o.phase~=phase,
+  status=o.status,synthetic=true,live_allowed=false}
+end
+
+local function field_controls_phase(s,o)
+ local control=o.field_control
+ local lease=control and s.field.leases[control.lease]
+ return lease and lease.source==o.id and lease.wave==control.wave and lease.phase==o.phase
+  and control.hour==s.hour-M.STEP_HOURS
+end
+
 local function wave(s,o,side)
  local fid=side=="attack" and o.attacker or o.defender;if not fid then return 0 end
  local f,l=s.factions[fid],R.factions[fid].lab
@@ -379,12 +452,13 @@ local function resolve(s,o)
   end
   return
  end
- o.progress=o.progress+delta
+ local field_controlled=field_controls_phase(s,o)
+ if not field_controlled then o.progress=o.progress+delta end
  if o.progress>o.best+.5 then o.best=o.progress;o.stalled=0 else o.stalled=o.stalled+1 end
  pay(a,2,2+math.floor(o.route.cost/6));if d then pay(d,1,1);s.nodes[o.node].stock=math.max(0,s.nodes[o.node].stock-2) end
- if o.elapsed%4==0 then if delta<9 then lose_alloc(s,o,"attack") end;if delta>0 then lose_alloc(s,o,"defense") end end
+ if not field_controlled and o.elapsed%4==0 then if delta<9 then lose_alloc(s,o,"attack") end;if delta>0 then lose_alloc(s,o,"defense") end end
  if o.progress>=100 then
-  if o.phase==o.phases then capture(s,o) else o.phase=o.phase+1;o.progress=0;o.best=0;o.stalled=0;event(s,"phase",{op=o.id,phase=o.phase}) end
+  complete_phase(s,o)
  elseif o.progress<=-60 or o.stalled>=12 then
   a.morale=math.max(.25,a.morale-.035);finalize(s,o,"lost","defended or stalled")
  end

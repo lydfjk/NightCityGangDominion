@@ -69,9 +69,8 @@ function B:tick(dt)
  local intent=H.tick(s,c,dt)
  return {steps=steps,intent=intent}
 end
--- Explicit synthetic field observation: no automatic game hooks or command execution.
--- An owned encounter may plan while its own combat is active; native combat still wins.
-function B:field_frame(id,observation)
+-- An owned encounter may act during its own combat; native combat still wins.
+local function field_context(self,id)
  local s=self.state
  if not s or self.invalid or self.provider.mode~="synthetic" then return nil,"not attached to lab"end
  local c,err=read(self)
@@ -81,14 +80,27 @@ function B:field_frame(id,observation)
  local l=s.field.leases[id];if not l or l.status~="reserved" then return nil,"no field lease"end
  local ok,why=self.core.threats.gate(c)
  if not ok and why=="in_combat" and c.in_combat==true and (c.owned_field_lease_id==id or l.kind=="personal" and c.owned_encounter_id==l.source) then
-  local q={};for k,v in pairs(c)do q[k]=v end;q.in_combat=false;ok,why=self.core.threats.gate(q)
+  local q={};for k,v in pairs(c)do q[k]=v end;q.in_combat=false;c=q;ok,why=self.core.threats.gate(c)
  end
  if not ok then local cleanup=self.core.threats.suspend(s,"protected field frame");self.core.field.clear(s);return nil,why or "unverified field frame",cleanup end
  local node=l.kind=="operation" and s.active[l.source] and s.active[l.source].node or l.kind=="mobile" and s.mobile.groups[l.source] and s.mobile.groups[l.source].target
  if node and not self.core.field.at(c,node) then return nil,"field scene mismatch" end
- if l.kind=="personal" and s.threats.active and s.threats.active.kind=="territorial_patrol" then
-  if c.geo_verified~=true or c.lab_geometry~=true or not s.nodes[c.node_id] or s.nodes[c.node_id].owner~=l.faction or not self.core.threats.hostile(s,l.faction) then return nil,"patrol area/relationship changed" end
+ if l.kind=="personal" and not self.core.threats.active_allowed(s,l.source,c) then
+  local cleanup=self.core.threats.suspend(s,"personal field context changed")
+  return nil,"personal field context changed",cleanup
  end
+ return s
+end
+
+function B:field_frame(id,observation)
+ local s,err,cleanup=field_context(self,id)
+ if not s then return nil,err,cleanup end
  return self.core.field.plan(s,id,observation)
+end
+
+function B:bastion_frame(id,observation)
+ local s,err,cleanup=field_context(self,id)
+ if not s then return nil,err,cleanup end
+ return self.core.observe_bastion(s,id,observation)
 end
 return B

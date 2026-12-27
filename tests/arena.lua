@@ -20,6 +20,7 @@ local function behavior(s,t)
  elseif s.policy=="hack" then action=t%3==0 and "cover" or "hack"
  elseif s.policy=="relocate" then action=t%2==0 and "engage" or "relocate"
  elseif s.policy=="heal" then action=t%4==0 and "heal" or "cover"
+ elseif s.policy=="open" then action="engage"
  else action=player_policies[x%#player_policies+1]end
  local lane=action=="relocate" and lanes[x%3+1] or s.target.lane
  local visible=not (t%7==0 or action=="relocate" and t%3==0)

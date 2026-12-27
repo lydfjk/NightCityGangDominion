@@ -18,7 +18,11 @@ def main():
     runner.add_argument("--lupa", choices=("lua54", "luajit21"), help="use the selected Lupa VM")
     parser.add_argument("suite", nargs="*", help="Lua test files (all suites by default)")
     args = parser.parse_args()
-    suites = args.suite or sorted(path.relative_to(ROOT).as_posix() for path in ROOT.glob("tests/test*.lua") if path.name != "test_directory.lua")
+    suites = args.suite or sorted(
+        path.relative_to(ROOT).as_posix()
+        for path in ROOT.glob("tests/test*.lua")
+        if path.name != "test_directory.lua"
+    )
 
     lua = importlib.import_module(f"lupa.{args.lupa}") if args.lupa else None
     if lua:

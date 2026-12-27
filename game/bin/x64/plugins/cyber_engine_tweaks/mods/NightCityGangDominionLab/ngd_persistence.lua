@@ -65,7 +65,7 @@ function S.decode(core,data,expected)
   assert(sig and #sum==8 and checksum(payload)==sum,"checkpoint checksum/header mismatch")
   local t=parse(payload)
   assert(t.format==S.FORMAT and t.campaign==expected and finite(t.generation) and t.generation>=1 and t.generation%1==0 and t.generation<2147483647,"format/campaign/generation mismatch")
-  local from=t.state.version;assert(from==3 or from==4 or from==5 or from==core.VERSION,"unsupported state version")
+  local from=t.state.version;assert(finite(from) and from%1==0 and from>=3 and from<=core.VERSION,"unsupported state version")
   return core.restore(t.state),{campaign=t.campaign,generation=t.generation,migrated=from~=core.VERSION,from_version=from}
  end)
  if not ok then return nil,state end;return state,meta

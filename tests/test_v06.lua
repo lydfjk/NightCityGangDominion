@@ -266,7 +266,7 @@ test("separate tactical difficulty benchmark; levels alter reaction/coordination
   end end end
   results[lv]=w;print(string.format("\nAI_LEVEL level=%d battles=%d wins=%d damage=%.5f squad_hp=%.5f",lv,n,w,damage/n,hp/n))
  end
- assert(results[2]>results[1] and results[3]>=results[2])
+ assert(results[2]>results[1] and results[3]-results[2]>=30)
 end)
 test("long held-out paired abstract combat benchmark across all 11 factions and six player behaviors",function()
  local sim=fresh();local policies={"cover","rush","hack","relocate","heal","engage"};local total={n=0,base=0,coord=0,base_hp=0,coord_hp=0,base_damage=0,coord_damage=0,base_timeout=0,coord_timeout=0}

@@ -93,7 +93,7 @@ function H.pending_allowed(s,id,c)
  if a.kind=="scavenger_hunt" and own_or_treaty(s,"SC") then return false end
  return true
 end
-local function allowed_active(s,c,id)
+function H.active_allowed(s,id,c)
  local t=s.threats;local a=t.active;if not a or a.id~=id or a.state~="active" then return false end
  local ok,why=H.gate(c)
  if not ok and why=="in_combat" and c.in_combat==true and c.owned_encounter_id==id then local q=copy(c);q.in_combat=false;ok=H.gate(q)end
@@ -103,7 +103,7 @@ local function allowed_active(s,c,id)
  return true
 end
 function H.observe(s,id,c,obs)
- if not allowed_active(s,c,id) then return nil,"protected or invalid encounter"end
+ if not H.active_allowed(s,id,c) then return nil,"protected or invalid encounter"end
  local a=s.threats.active;local old=a.incident.stage
  local ok,err=I.observe(a,obs,s.threats.clock);if not ok then return nil,err end
  if ok=="escaped" then return finish(s,id,"escaped")end
@@ -111,7 +111,7 @@ function H.observe(s,id,c,obs)
  return {id=id,stage=a.incident.stage,variant=a.incident.variant,synthetic=true,live_allowed=false}
 end
 function H.pay(s,id,c,amount,confirm)
- if not allowed_active(s,c,id) or confirm~=true then return nil,"explicit verified payment required"end
+ if not H.active_allowed(s,id,c) or confirm~=true then return nil,"explicit verified payment required"end
  local a=s.threats.active;local i=a.incident
  if i.stage~="demand" or i.variant~="street_robbery" or amount~=i.quote or s.player.personal_cash<amount then return nil,"no valid demand or insufficient lab credits"end
  s.player.personal_cash=s.player.personal_cash-amount

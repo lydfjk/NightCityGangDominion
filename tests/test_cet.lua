@@ -4,12 +4,14 @@ local Diagnostics = require("ngd_cet_diagnostics")
 local Core = require("core")
 local state = {pregame = true, present = false, menu = false, dead = false, dilation = 1, clock = 4000}
 local calls = {clock = 0}
+local wallTime = 10000
 local player = {
     IsAttached = function() return true end,
     IsDeadNoStatPool = function() return state.dead end,
     GetEntityID = function() return {} end,
 }
 local api = {
+    wall_time = function() return wallTime end,
     singleton = function(name)
         assert(name == "inkMenuScenario")
         return {GetSystemRequestsHandler = function()
@@ -65,9 +67,10 @@ local logs = {}
 local runtime = Diagnostics.new(Core, api, function(line) logs[#logs + 1] = line end)
 state.clock = 100
 runtime:update(0)
-runtime:update(0.1)
+for _ = 1, 120 do runtime:update(0.1) end
 assert(runtime.samples == 1 and runtime.snapshot.game_seconds == 100)
 state.clock = 500000
+wallTime = wallTime + 1
 runtime:update(0.5)
 assert(runtime.samples == 2 and runtime.snapshot.game_seconds == 500000 and runtime.lab_hour == 0)
 assert(#logs == 2 and runtime.status ~= "gameplay disabled")
@@ -81,6 +84,7 @@ runtime:loading_progress(0.3)
 runtime:update(0)
 assert(runtime.snapshot.loading == true and runtime.snapshot.game_seconds == nil)
 runtime:loading_progress(1)
+wallTime = wallTime + 1
 runtime:update(0)
 assert(runtime.snapshot.loading == false and runtime.snapshot.game_seconds == 500000)
 runtime:shutdown()
@@ -97,6 +101,7 @@ Observe = function(class, method, fn)
     observed = fn
 end
 local opened, ended = 0, 0
+ImGuiWindowFlags = {AlwaysAutoResize = 64}
 ImGui = {
     Begin = function() opened = opened + 1; return true end,
     Text = function() end, Button = function() return false end, End = function() ended = ended + 1 end,

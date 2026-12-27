@@ -4,12 +4,12 @@ local sim,checkpoint,visible,message
 local function reset()
  sim=core.new({seed=71});checkpoint=nil;message="New 11-faction / 50-node synthetic lab"
 end
-registerForEvent("onInit",function() reset();print("[NGD LAB 0.6] ready - no game modifications") end)
+registerForEvent("onInit",function() reset();print("[NGD LAB 0.7.1] ready - no game modifications") end)
 registerForEvent("onOverlayOpen",function() visible=true end)
 registerForEvent("onOverlayClose",function() visible=false end)
 registerForEvent("onDraw",function()
  if not visible or not sim then return end
- ImGui.Begin("NGD | Prototype LAB 0.6")
+ ImGui.Begin("NGD | Prototype LAB 0.7.1")
  ImGui.Text("SYNTHETIC LORE-INFORMED DATA - not live world")
  ImGui.Text("Simulation hours: "..sim.hour)
  if ImGui.Button("Next 6 hours") then core.step(sim,1) end
@@ -18,6 +18,8 @@ registerForEvent("onDraw",function()
  if ImGui.Button("Fresh lab") then reset() end
  if ImGui.Button("Toggle autonomous strategy AI") then sim.ai=not sim.ai end
  ImGui.Text("AI: "..tostring(sim.ai).." | Autonomous skirmishes only")
+ ImGui.Text("Tactical level: "..sim.tactical_level)
+ if ImGui.Button("Cycle tactical level") then core.set_tactical_level(sim,sim.tactical_level%3+1) end
  ImGui.Text("Career: "..sim.player.rank_name.." | "..(sim.player.member or "Independent").." | Personal funds "..sim.player.personal_cash)
  ImGui.Text("Field budget: "..core.field.used(sim).."/"..sim.npc_cap.." | Mobile groups: "..sim.mobile.departed.." dispatched")
  if ImGui.Button("Toggle synthetic mobile patrols") then core.set_mobile_ai(sim,not sim.mobile.enabled);message="Mobile AI "..tostring(sim.mobile.enabled) end

@@ -1,8 +1,8 @@
-# Night City: Gang Dominion 0.7.0
+# Night City: Gang Dominion 0.7.1
 
 Диагностическая сборка для Cyberpunk 2077 2.51 и Cyber Engine Tweaks 1.39.2. Панель открывается вместе с оверлеем CET. Она показывает версию ядра, число фракций, состояние опроса и доступность игрового времени. Кнопка **Stop diagnostics** останавливает опрос до повторного включения или перезапуска.
 
-Сборка не запускает стратегические шаги от игрового времени, не создаёт NPC, не изменяет TweakDB или сейвы. Отсутствие подтверждённого пролога, контекста и идентичности сейва блокирует игровой запуск механик. Реальные координаты и записи персонажей отсутствуют. Технические сообщения `[NGD 0.7.0]` идут в журнал CET мода, без имён сохранений и идентификаторов сущностей.
+В CET работает режим диагностики. Отсутствие подтверждённого пролога, контекста и идентичности сейва блокирует игровой запуск механик. Технические сообщения `[NGD 0.7.1]` идут в `scripting.log` CET и в журнал мода при доступном `spdlog`. Ядро 0.7.1 проверено автономно, игровые подтверждения относятся к сборке 0.7.0.
 
 ## Проверка и установка
 
@@ -10,9 +10,9 @@
 
 ```powershell
 python tools/package.py build
-python tools/package.py verify dist/NightCityGangDominion-0.7.0-cet.zip
-python tools/package.py stage dist/NightCityGangDominion-0.7.0-cet.zip .local/staging
-python tools/package.py deploy dist/NightCityGangDominion-0.7.0-cet.zip --game-root 'ПУТЬ К CYBERPUNK 2077'
+python tools/package.py verify dist/NightCityGangDominion-0.7.1-cet.zip
+python tools/package.py stage dist/NightCityGangDominion-0.7.1-cet.zip .local/staging
+python tools/package.py deploy dist/NightCityGangDominion-0.7.1-cet.zip --game-root 'ПУТЬ К CYBERPUNK 2077'
 ```
 
 Для ручной установки скопируйте папку `NightCityGangDominion` из архива в `bin/x64/plugins/cyber_engine_tweaks/mods`. Если такая папка уже есть, воспользуйтесь откатом её версии перед новой установкой. Лабораторный `NightCityGangDominionLab` поставляется в исходниках и запускается отдельно.
@@ -24,5 +24,5 @@ python tools/package.py deploy dist/NightCityGangDominion-0.7.0-cet.zip --game-r
 Закройте игру. Команда сверяет файлы с архивом и переносит папку мода вместе с его журналами во внешний каталог на том же диске. Ручной откат выполняется перемещением этой же папки за пределы игровой установки.
 
 ```powershell
-python tools/package.py rollback dist/NightCityGangDominion-0.7.0-cet.zip --game-root 'ПУТЬ К CYBERPUNK 2077' --backup-dir .local/mod-rollback
+python tools/package.py rollback dist/NightCityGangDominion-0.7.1-cet.zip --game-root 'ПУТЬ К CYBERPUNK 2077' --backup-dir .local/mod-rollback
 ```
