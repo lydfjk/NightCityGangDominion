@@ -4,7 +4,8 @@ local G={}
 local F=require("ngd_field")
 local R=require("ngd_registry")
 local C=require("ngd_career")
-local durations={patrol=12,escort=18,recon=6,reserve=12}
+local N=require("ngd_network")
+local durations={patrol=12,escort=18,recon=6,reserve=12,relocate=6}
 local cells={AN=true,SC=true,AL=true}
 local function sorted(t)local a={};for k in pairs(t)do a[#a+1]=k end;table.sort(a);return a end
 local function integer(x,lo,hi)return type(x)=="number" and x==x and x%1==0 and x>=lo and x<=hi end
@@ -13,6 +14,8 @@ function G.reserved(s,fid)local n=0;for _,g in pairs(s.mobile.groups)do if g.fac
 local function eligible(s,fid,target,task)
  local f,n=s.factions[fid],s.nodes[target]
  if not f or not n or not durations[task] then return false end
+ if s.networks[fid] then return f.state=="active" and N.route_allowed(s,fid,target,task) end
+ if task=="relocate" or N.at(s,target) or n.protected then return false end
  if f.state=="active" and n.owner==fid and n.state=="stable" and not s.node_ops[target] then return true end
  -- Exiled cell may reconnoiter an unassigned laboratory node, without occupying or claiming it.
  return cells[fid]==true and f.state=="reforming" and task=="recon" and n.owner==nil and n.state=="unassigned" and not s.node_ops[target]
@@ -38,14 +41,51 @@ function G.dispatch(s,M,fid,node,task,units,routine)
   eta=eta,started=s.hour,travel=route.hours,paid_supply=central,paid_cash=cash,paid_local_stock=local_stock,synthetic=true,territorial_claim=false,physical_spawn_allowed=false}
  return id
 end
+-- A routine patrol can take one paid last-mile assignment on its way back.
+-- Its survivors stay committed, its original patrol fee is not refunded.
+function G.redirect(s,fid,node,eta)
+ local f=s.factions[fid]
+ if not s.ai or not s.mobile.enabled or not f or f.cash<20 or s.networks[fid]
+  or C.authority(s,4,fid) or not eligible(s,fid,node,"escort") or eta~=s.hour+6 then return end
+ for id,g in pairs(s.mobile.groups) do
+  if g.faction==fid and g.task=="patrol" and g.state=="returning" and not g.aborted and not g.recalled
+   and g.paid_local_stock==1 and not g.mission and g.eta==eta and g.units>=2 and not g.shipment then
+   f.cash=f.cash-2;g.paid_cash=g.paid_cash+2
+   g.task="escort";g.state="outbound";g.target=node;g.redirected=s.hour
+   return id
+  end
+ end
+end
 local function retire(s,id,cancel)
  local t=s.mobile;local g=t.groups[id];if not g then return false end
+ local m=g.mission and s.missions.board[g.mission]
+ if m and m.state=="accepted" then m.returned=true;m.delivered=not cancel and g.delivered==true end
  F.release_source(s,"mobile",id);t.groups[id]=nil;t.cooldown[g.faction]=s.hour+24
  if cancel then t.cancelled=t.cancelled+1 else t.returned=t.returned+1 end
  return true
 end
+function G.escort_loss(s,id,shipment)
+ local g=assert(s.mobile.groups[id])
+ assert(g.shipment==shipment and g.task=="escort" and g.state=="outbound","invalid convoy detail")
+ g.units=g.units-1
+ local f=s.factions[g.faction];f.units=f.units-1
+ if g.units==0 then retire(s,id,true) end
+end
 function G.cancel_faction(s,fid)
  for _,id in ipairs(sorted(s.mobile.groups))do if s.mobile.groups[id].faction==fid then retire(s,id,true)end end
+end
+-- Recalling an escort aborts delivery. The travellers stay committed until home,
+-- even though their local projection is released immediately.
+function G.recall(s,id,confirm)
+ local g=s.mobile.groups[id]
+ if g and g.shipment and s.front and s.front.source==g.shipment then return nil,"engaged escort" end
+ if confirm~=true or not g or g.state=="returning" or not C.authority(s,4,g.faction) then
+  return nil,"no recall authority or group already returning"
+ end
+ local travel=g.state=="outbound" and math.max(6,s.hour-(g.redirected or g.started)) or g.travel
+ F.release_source(s,"mobile",id)
+ g.state="returning";g.eta=s.hour+travel;g.aborted=true;g.recalled=s.hour
+ return true
 end
 function G.tick(s)
  for _,id in ipairs(sorted(s.mobile.groups))do
@@ -54,8 +94,12 @@ function G.tick(s)
   elseif g.state~="returning" and not eligible(s,g.faction,g.target,g.task) then
    F.release_source(s,"mobile",id);g.state="returning";g.eta=s.hour+g.travel;g.aborted=true
   elseif s.hour>=g.eta then
-   if g.state=="outbound" then g.state="on_site";g.eta=s.hour+durations[g.task]
-   elseif g.state=="on_site" then F.release_source(s,"mobile",id);g.state="returning";g.eta=s.hour+g.travel
+   if g.state=="outbound" and g.shipment then
+    g.state="returning";g.eta=s.hour+g.travel
+   elseif g.state=="outbound" then g.state="on_site";g.eta=s.hour+durations[g.task]
+   elseif g.state=="on_site" then
+    F.release_source(s,"mobile",id);g.delivered=N.arrive(s,g)
+    g.state="returning";g.eta=s.hour+(g.task=="relocate" and 6 or g.travel)
    else retire(s,id,g.aborted==true)end
   end
  end
@@ -63,14 +107,21 @@ end
 function G.auto(s,M)
  if not s.mobile.enabled or not s.ai then return end
  for _,fid in ipairs(R.ids)do
-  if not C.authority(s,4,fid) and G.reserved(s,fid)==0 and (s.mobile.cooldown[fid] or 0)<=s.hour then
+  local response=s.supply_ops and s.supply_ops.responses[fid]
+  local escort_due=response and response.paid and not response.finished and not response.shipment
+  if not escort_due and not C.authority(s,4,fid) and G.reserved(s,fid)==0 and (s.mobile.cooldown[fid] or 0)<=s.hour then
    local f=s.factions[fid];local node
-   if f.state=="active" then
+   if s.networks[fid] and f.state=="active" then
+    node=N.destination(s,fid)
+   elseif f.state=="active" then
     for _,id in ipairs(sorted(s.nodes))do if eligible(s,fid,id,"patrol") and id~=f.headquarters and s.nodes[id].stock>=1 and (not node or s.nodes[id].stock>s.nodes[node].stock) then node=id end end
     if not node and f.headquarters and eligible(s,fid,f.headquarters,"reserve") and s.nodes[f.headquarters].stock>=1 then node=f.headquarters end
    elseif cells[fid] and f.state=="reforming" then for _,id in ipairs(sorted(s.nodes))do if eligible(s,fid,id,"recon") then node=id;break end end end
-   local units=math.min(4,math.floor(f.units*.10),M.free(s,fid))
-   if node and units>=2 then G.dispatch(s,M,fid,node,f.state=="reforming" and "recon" or fid=="AL" and "escort" or "patrol",units,f.state=="active")end
+   local units=math.min(4,math.floor(f.units*.10+(s.networks[fid] and .75 or 0)),M.free(s,fid))
+   if node and units>=2 then
+    local task=f.state=="reforming" and "recon" or (s.networks[fid] or fid=="AL") and "escort" or "patrol"
+    G.dispatch(s,M,fid,node,task,units,f.state=="active" and not s.networks[fid])
+   end
   end
  end
 end

@@ -4,7 +4,7 @@ local A=require("ngd_tactics")
 local S={}
 local function clamp(x,a,b)return math.max(a,math.min(b,x))end
 local player_policies={"cover","rush","hack","relocate","heal","engage"}
-local damage={standard=.030,heavy=.037,netrunner=.025,elite_max_tier=.039,elite_implant_tier=.041,support=.026,scout=.028}
+local damage={veteran=.030,standard=.030,heavy=.037,netrunner=.025,elite_max_tier=.039,elite_implant_tier=.041,support=.026,scout=.028,command_guard=.030}
 local function state_rng(x)return (x*48271)%2147483647 end
 local lanes={"A","B","C"}
 local function new_arena(roster,seed,policy,skill)
@@ -34,7 +34,7 @@ function S.observation(s,roster,t)
   local can_move=live and not u.suppressed
   -- Alternate lane is explicitly supplied only when fictional cover geometry makes it better.
   local alternate
-  if can_move and visible and action=="cover" and u.lane==lane then for _,v in ipairs(lanes)do if v~=lane then alternate=v;break end end end
+  if can_move and visible and (action=="cover" or action=="relocate" and r.role=="elite_implant_tier") and u.lane==lane then for _,v in ipairs(lanes)do if v~=lane then alternate=v;break end end end
   o.units[r.id]={alive=live,hp=live and u.hp or 0,ammo=u.ammo,lane=u.lane,in_cover=u.in_cover,suppressed=u.suppressed,
    can_engage=live and visible and u.ammo>.08,can_move=can_move,can_cover=live,can_support=live,
    can_reload=live,can_interfere=live and visible and r.role=="netrunner",can_retreat=live,reposition_lane=alternate,reposition_cover=alternate and true or nil}
@@ -48,17 +48,18 @@ function S.resolve(s,roster,frame,action,visible,x)
  for _,v in ipairs(frame.actions)do
   local u=s.units[v.unit];assert(u.hp>0 and not u.withdrawn)
   metric(s,v.action);s.actions=s.actions+1
-  if v.action=="take_cover" then u.in_cover=true
+  if v.action=="track" then assert(visible and v.target==s.target.lane)
+  elseif v.action=="take_cover" or v.action=="brace" then u.in_cover=true
   elseif v.action=="withdraw" then u.withdrawn=true
   elseif v.action=="reload" then u.ammo=1
-  elseif v.action=="reposition" then u.lane=v.target;u.in_cover=true
+  elseif v.action=="reposition" or v.action=="burst_move" then u.lane=v.target;u.in_cover=true
   elseif v.action=="search" then u.lane=v.target;u.in_cover=false
   elseif v.action=="regroup" then u.in_cover=true
   elseif v.action=="support" then
    -- Same effect for both policies: abstract assistance restores a teammate's cover only.
    local ally=s.units[v.target];if ally and ally.hp>0 and not ally.withdrawn and ally~=u then ally.in_cover=true end
   elseif v.action=="interfere" then interfere=interfere+1;u.ammo=math.max(0,u.ammo-.12)
-  elseif v.action=="engage" or v.action=="pressure" then
+  elseif v.action=="engage" or v.action=="pressure" or v.action=="intercept" then
    assert(visible and u.ammo>.08);u.ammo=math.max(0,u.ammo-.16)
    local mult=action=="cover" and (u.lane==s.target.lane and .42 or .85) or action=="rush" and 1.12 or 1
    dealt=dealt+damage[u.role]*mult*(v.action=="pressure" and .88 or 1)

@@ -3,12 +3,15 @@
 local F={}
 local A=require("ngd_tactics")
 local R=require("ngd_registry")
+local W=require("ngd_waves")
+local P=require("ngd_personnel")
 local function integer(n,lo,hi)return type(n)=="number" and n==n and n%1==0 and n>=lo and n<=hi end
 function F.init(s)s.field={leases={},wave_receipts={}}end
-function F.used(s)local n=0;for _,v in pairs(s.field.leases)do n=n+v.units end;return n end
+function F.used(s)local n=0;for _,v in pairs(s.field.leases)do n=n+v.units+((v.carrier or v.truck) and 1 or 0) end;return n end
 function F.available(s)return math.max(0,s.npc_cap-F.used(s))end
 local function gate(c)
  if type(c)~="table" then return false end
+ if c.dialogue or c.cutscene or c.apartment then return false end
  for _,k in ipairs({"free_roam","prologue_done","player_alive","scene_verified","lab_spawn_verified","spawn_out_of_view","spawn_navmesh_verified","spawn_quest_clear"})do if c[k]~=true then return false end end
  for _,k in ipairs({"quest_protected","safe_zone","native_encounter","loading","paused","fast_travel","menu_open","in_combat"})do if c[k]~=false then return false end end
  return true
@@ -21,14 +24,40 @@ local function operation_capacity(o,side)
  if o.kind~="skirmish" then return 64 end
  return side=="attack" and o.attack_alloc or o.defense_alloc
 end
-local function reserve(s,id,kind,source,fid,wanted,min_units,roles,phase,transport,level,c)
+local function reserve(s,id,kind,source,fid,wanted,min_units,roles,phase,transport,level,c,team)
  if not gate(c) then return nil,"unverified field context" end
  if s.field.leases[id] or not integer(wanted,1,64) or not integer(min_units,1,wanted) then return nil,"duplicate/invalid lease" end
  local n=math.min(wanted,F.available(s));if n<min_units then return nil,"global NPC budget exhausted" end
- local roster=A.roster(roles,n,phase)
+ local roster=team or A.roster(roles,n,phase)
  local lease={id=id,kind=kind,source=source,faction=fid,units=n,phase=phase,transport=transport or "foot",status="reserved",synthetic=true,live_spawn_allowed=false,
   tactical=A.new(roster,{faction=fid or "ambient",phase=phase,level=level,objective=kind=="operation" and "hold" or kind=="mobile" and "patrol" or "raid"})}
  s.field.leases[id]=lease;return lease
+end
+function F.depot(s,id,fid,team,c)
+ local l,why=reserve(s,id..":defense","depot",id,fid,#team,#team,nil,1,"foot",s.tactical_level,c,team)
+ if l then l.side="defense";l.tactical.objective="hold" end
+ return l,why
+end
+function F.convoy(s,id,side,fid,team,c)
+ local truck=side=="defense"
+ if F.available(s)<#team+(truck and 1 or 0) then return nil,"road capacity" end
+ local l,why=reserve(s,id..":"..side,"convoy",id,fid,#team,#team,nil,1,"foot",s.tactical_level,c,team)
+ if l then
+  l.side=side
+  if truck then l.truck=true;l.tactical.objective="hold" end
+ end
+ return l,why
+end
+function F.corporate(s,b,side,fid,team,c)
+ if not s.corporate or not b or s.front~=b or b.kind~="corporate" or not s.corporate.companies[fid]
+  or (side~="attack" and side~="defense") or not gate(c) or not at(c,b.node) then return nil,"invalid corporate scene" end
+ local id=b.source..":"..side
+ local l,why=reserve(s,id,"corporate",b.source,fid,#team,#team,nil,1,"foot",s.tactical_level,c,team)
+ if l then
+  l.side=side
+  if side=="defense" and b.mode~="hunt" then l.tactical.objective="hold" end
+ end
+ return l,why
 end
 function F.personal(s,intent,c)
  if type(intent)~='table' or not gate(c) then return nil,'unverified request/context' end
@@ -54,17 +83,52 @@ function F.operation(s,M,opid,side,wanted,c)
  if not at(c,o.node) then return nil,"operation scene mismatch"end
  local fid=side=="attack" and o.attacker or o.defender
  if not fid or operation_capacity(o,side)<1 then return nil,"no eligible side" end
- if o.kind=="skirmish" and M.protection(s,o.attacker,o.defender) then return nil,"protected faction" end
+ if not M.operation_allowed(s,o) then return nil,"operation no longer allowed" end
  -- Only an emitted wave may project. A temporary wave never increases permanent forces.
  local last=o.last[side];local wave=o.waves[side];local id="operation:"..opid..":"..side
  if not last or last.phase~=o.phase or not integer(wave,1,1e9) or (s.field.wave_receipts[id] or 0)>=wave then return nil,"no unprojected current-phase wave" end
  local max=math.min(wanted,operation_capacity(o,side),last.units)
  if max<1 then return nil,"no wave" end
- local roles,arrival=M.roles(s,fid,o.node,o.phase)
+ if last.id and (last.state~="arrived" or last.hour~=s.hour) then return nil,"arrival expired" end
+ local roles,arrival=last.roles,last.arrival
+ if not roles then roles,arrival=M.roles(s,fid,o.node,o.phase) end
  if arrival=="av_candidate" and c.lab_air_verified~=true then arrival="foot" end
  if arrival=="ground_candidate" and c.lab_road_verified~=true then arrival="foot" end
- local lease,err=reserve(s,id,"operation",opid,fid,max,1,roles,o.phase,arrival,s.tactical_level,c)
- if lease then lease.wave=wave;s.field.wave_receipts[id]=wave end;return lease,err
+ local team
+ if last.layout then
+  team=A.wave_roster(roles,last.units,o.phase,last.layout)
+  while #team>math.min(max,F.available(s)) do table.remove(team) end
+ end
+ local lease,err=reserve(s,id,"operation",opid,fid,max,1,roles,o.phase,arrival,s.tactical_level,c,team)
+ if lease then
+  lease.wave=wave;s.field.wave_receipts[id]=wave
+  if last.id then lease.wave_id=last.id;last.state="projected" end
+  if last.id and o.kind=="territorial" then lease.side=side;lease.deployment=last.id end
+ end
+ return lease,err
+end
+function F.detachment(s,M,opid,side,wanted,c)
+ local o=s.active[opid]
+ if not gate(c) or not o or o.kind~="territorial" or not o.people or not at(c,o.node)
+  or not M.operation_allowed(s,o) or (side~="attack" and side~="defense") or not integer(wanted,1,64) then
+  return nil,"detachment unavailable"
+ end
+ local team={}
+ local limit=math.min(wanted,F.available(s))
+ for _,u in ipairs(o.people[side]) do
+  if #team==limit then break end
+  if not u.dead then team[#team+1]={id=u.id,role=u.role} end
+ end
+ if #team==0 then return nil,"no troops or slots" end
+ local fid=side=="attack" and o.attacker or o.defender
+ local id="detachment:"..opid..":"..side
+ local l,err=reserve(s,id,"detachment",opid,fid,#team,#team,nil,o.phase,"foot",s.tactical_level,c,team)
+ if l then
+  o.people.deployment=o.people.deployment+1
+  l.deployment=o.people.deployment;l.side=side
+  l.tactical.objective=side=="defense" and "hold" or "raid"
+ end
+ return l,err
 end
 function F.mobile(s,id,wanted,c)
  if not gate(c) then return nil,'unverified field context' end
@@ -79,23 +143,38 @@ function F.mobile(s,id,wanted,c)
 end
 function F.plan(s,id,obs)
  local l=s.field.leases[id];if not l or l.status~="reserved" then return nil,"no active lease"end
+ if l.transit then return nil,"passengers have not disembarked" end
+ if l.deployment then
+  if type(obs)~="table" or type(obs.units)~="table" or (l.loss_tick and (not integer(obs.tick,l.loss_tick,1e9))) then return nil,"missing or stale roster" end
+  local o=s.active[l.source]
+  for _,u in ipairs(l.tactical.roster) do
+   local frame=obs.units[u.id]
+   if P.fallen(o,l,u.id) and (type(frame)~="table" or frame.alive~=false) then return nil,"fallen fighter" end
+  end
+ end
  return A.plan(l.tactical,obs)
 end
 function F.release(s,id)
- if not s.field.leases[id] then return false end;s.field.leases[id]=nil;return true
+ local lease=s.field.leases[id]
+ if not lease then return false end
+ if lease.kind=="operation" then W.detach(s.active[lease.source],lease,s.hour) end
+ s.field.leases[id]=nil;return true
 end
 function F.close_personal(s,id)
  local l=s.field.leases["personal:"..id];if l then l.status="closing"end
 end
 function F.release_source(s,kind,source)
- for id,v in pairs(s.field.leases)do if v.kind==kind and v.source==source then s.field.leases[id]=nil end end
+ for id,v in pairs(s.field.leases)do if (v.kind==kind or kind=="operation" and v.kind=="detachment") and v.source==source then F.release(s,id) end end
  if kind=="operation" then s.field.wave_receipts["operation:"..source..":attack"]=nil;s.field.wave_receipts["operation:"..source..":defense"]=nil end
 end
-function F.clear(s)s.field.leases={}end
+function F.clear(s)for id in pairs(s.field.leases)do F.release(s,id)end end
 function F.reconcile(s)
  for id,l in pairs(s.field.leases)do
   if l.kind=="operation" then local o=s.active[l.source];local side=id:match(":([^:]+)$");local alloc=o and operation_capacity(o,side)
-   if not o or o.phase~=l.phase or alloc<l.units or s.hour<o.arrives then s.field.leases[id]=nil end
+   if not o or o.phase~=l.phase or alloc<l.units or s.hour<o.arrives then F.release(s,id) end
+  elseif l.kind=="detachment" then
+   local o=s.active[l.source]
+   if not o or o.phase~=l.phase then F.release(s,id) end
   elseif l.kind=="mobile" then local m=s.mobile.groups[l.source];if not m or m.state~="on_site" then s.field.leases[id]=nil end
   elseif l.kind=="personal" and (not s.threats.active or s.threats.active.id~=l.source) then l.status="closing"end
  end
@@ -108,13 +187,49 @@ function F.validate(s)
   assert(l.transport=="foot" or l.transport=="ground_candidate" or l.transport=="av_candidate","transport")
   assert(integer(l.phase,1,4) and #l.tactical.roster==l.units and l.tactical.phase==l.phase and l.tactical.faction==(l.faction or "ambient"),"lease roster")
   assert(l.goal_tick==nil or l.kind=="operation" and integer(l.goal_tick,1,1e9),"field goal cursor")
-  A.validate(l.tactical);n=n+l.units
-  if l.kind=="personal" then assert(k=="personal:"..l.source and (l.status=="closing" or s.threats.active and s.threats.active.id==l.source and s.threats.active.units==l.units and s.threats.active.faction==l.faction),"orphan personal lease")
+  assert(not l.carrier or l.transit,"orphan vehicle")
+  if l.transit then
+   local b=s.front
+   assert(b and b.source==l.source and b.inbound and b.inbound[l.side]==l.transit and l.tactical.last_tick==0,"orphan passengers")
+  end
+  A.validate(l.tactical);n=n+l.units+((l.carrier or l.truck) and 1 or 0)
+  assert(not l.truck or l.kind=="convoy" and l.side=="defense","orphan truck")
+  if l.kind=="depot" then
+   local b=s.front
+   assert(b and b.kind=="depot" and b.source==l.source and k==l.source..":defense" and l.side=="defense"
+    and b.defense.lease==k and not l.transit and not l.deployment,"orphan depot team")
+  elseif l.kind=="convoy" then
+   local b=s.front
+   assert(b and b.kind=="convoy" and l.source==b.source and (l.side=="defense" or l.side=="attack")
+    and (l.truck==true)==(l.side=="defense") and k==l.source..":"..l.side and b[l.side].lease==k
+    and not l.deployment and not l.transit,"orphan convoy lease")
+  elseif l.kind=="corporate" then
+   local b=s.front
+   assert(b and b.kind=="corporate" and s.corporate and l.source==b.source and (l.side=="defense" or l.side=="attack")
+    and k==l.source..":"..l.side and b[l.side] and b[l.side].lease==k and not l.deployment and not l.transit,"orphan corporate lease")
+  elseif l.kind=="detachment" then P.validate_lease(s.active[l.source],l)
+  elseif l.kind=="personal" then assert(k=="personal:"..l.source and (l.status=="closing" or s.threats.active and s.threats.active.id==l.source and s.threats.active.units==l.units and s.threats.active.faction==l.faction),"orphan personal lease")
   elseif l.kind=="operation" then
    local o=s.active[l.source];local side=k:match(":([^:]+)$")
    assert(o and (side=="attack" or side=="defense") and k=="operation:"..l.source..":"..side,"orphan operation lease")
    local faction=side=="attack" and o.attacker or o.defender
    assert(faction and faction==l.faction and s.field.wave_receipts[k]==l.wave and o.phase==l.phase and l.units<=operation_capacity(o,side),"invalid operation lease")
+   if l.wave_id then
+    local linked=false
+    for _,w in ipairs(o.reinforcements.history) do
+     if w.id==l.wave_id and w.side==side and w.seq==l.wave and w.phase==l.phase and w.state=="projected" and l.units<=w.units then
+      if w.layout then
+       local roster=A.wave_roster(w.roles,w.units,w.phase,w.layout)
+       for i,u in ipairs(l.tactical.roster) do
+        assert(u.id==roster[i].id and u.role==roster[i].role,"unpaid role substitution")
+       end
+      end
+      linked=true;break
+     end
+    end
+    assert(linked,"unfunded wave projection")
+    if o.kind=="territorial" then P.validate_lease(o,l) end
+   end
   elseif l.kind=="mobile" then local m=s.mobile.groups[l.source];assert(k=="mobile:"..l.source and m and m.state=="on_site" and m.faction==l.faction and l.units<=m.units,"orphan mobile lease")
   else error("unknown lease source")end
  end

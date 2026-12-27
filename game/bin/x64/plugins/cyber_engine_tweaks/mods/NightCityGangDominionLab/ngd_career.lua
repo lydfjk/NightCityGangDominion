@@ -1,6 +1,7 @@
 -- Independent career ledger. All quest confirmations are lab adapter events,
 -- not verified Cyberpunk quest completion. No base game facts are modified.
 local C={}
+local D=require("ngd_assignments")
 local function cap(x,a,b) return math.max(a,math.min(b,x)) end
 C.ranks={"Recruit","Fighter","Veteran","Commander","Deputy","Leader"}
 local threshold={ [2]={20,0},[3]={55,10},[4]={95,25},[5]={145,40} }
@@ -49,6 +50,7 @@ function C.offer_leadership(s,mode)
 end
 function C.offer_contract(s,faction,node)
  local p=s.player
+ if s.networks[faction] then return nil,"camp requires a mobile assignment" end
  if p.member or p.active_task or not s.factions[faction] or not s.nodes[node] or s.nodes[node].owner==faction or p.profiles[faction].rep< -35 or s.factions[faction].state~="active" then return nil,"contract unavailable" end
  local id=task(s,faction,"territory_contract");p.tasks[id].node=node;return id
 end
@@ -81,20 +83,23 @@ function C.accept(s,id)
  if t.kind~="entry" and t.kind~="territory_contract" and p.member~=t.faction then return nil,"wrong affiliation" end
  if t.kind=="entry" and s.factions[t.faction].state~="active" then return nil,"faction unavailable" end
  if t.kind:match("^leadership_") and (not C.authority(s,5,t.faction) or p.rank~=5) then return nil,"not deputy" end
+ if t.chain then
+  local ok,err=D.start(s,t,C.field_pay(t.kind) or 0)
+  if not ok then return nil,err end
+ end
  t.state="accepted";t.accepted=s.hour;p.active_task=id;return true
 end
 local function finish_task(p,t,success)
  t.state=success and "success" or "failed";p.active_task=nil
 end
-function C.resolve(s,id,success)
- -- Intended for future verified adapter callback only. Currently explicit laboratory outcome.
+local function resolve(s,id,success)
  local p=s.player;local t=p.tasks[id]
  if not t or t.state~="accepted" or p.active_task~=id or type(success)~="boolean" or t.kind=="territory_contract" or t.kind=="field_contract" then return nil,"invalid or already resolved outcome" end
  local f=p.profiles[t.faction]
  if t.kind=="entry" then
   if p.member or s.factions[t.faction].state~="active" then return nil,"entry invalidated" end
   finish_task(p,t,success)
-  if success then p.member=t.faction;rank(p,1);p.suspended=false;p.leader_failures=0;p.warning=false;f.rep=cap(f.rep+6,-100,100)
+ if success then p.affiliation=p.affiliation+1;p.member=t.faction;rank(p,1);p.suspended=false;p.leader_failures=0;p.warning=false;f.rep=cap(f.rep+6,-100,100)
    f.points=0;f.completed=f.completed+1
    -- A former faction remembers joining a rival; this is personal reputation, not a new war.
    for _,r in pairs(s.relations) do local other=r.a==t.faction and r.b or r.b==t.faction and r.a or nil
@@ -125,9 +130,59 @@ function C.resolve(s,id,success)
  else f.rep=cap(f.rep-5,-100,100) end
  return true
 end
+-- Retain the original explicit outcome fixture for old simulations. A contact
+-- assignment always needs its own stage observations, including after restore.
+function C.resolve(s,id,success)
+ local t=s.player.tasks[id]
+ if t and t.chain then return nil,"objective evidence required" end
+ return resolve(s,id,success)
+end
+function C.assignment(s,fid,kind)
+ local f=s.factions[fid]
+ if not f or f.state~="active" or s.player.member and s.player.member~=fid then return nil,"wrong contact" end
+ local id,err
+ if kind=="entry" then id,err=C.offer_entry(s,fid)
+ elseif kind=="trust" or kind=="challenge" then id,err=C.offer_leadership(s,kind)
+ else id,err=C.offer(s,kind) end
+ if not id then return nil,err end
+ local t=s.player.tasks[id]
+ D.attach(s,t)
+ if not D.valid(s,t) then s.player.tasks[id]=nil;return nil,"no eligible contact" end
+ return id
+end
+function C.objective(s,id) return D.describe(s.player.tasks[id]) end
+function C.decline(s,id)
+ local t=s.player.tasks[id]
+ if not t or not t.chain or t.state~="offered" then return nil,"no offer" end
+ t.state="declined";t.finished=s.hour
+ return true
+end
+function C.observe(s,e,c)
+ local p=s.player;local t=p.tasks[p.active_task]
+ local result,err=D.observe(s,t,e,c)
+ if not result then return nil,err end
+ if result=="progress" then return D.describe(t) end
+ local success=result=="success"
+ assert(resolve(s,t.id,success))
+ D.settle(s,t,success)
+ return {id=t.id,state=t.state,rank=p.rank}
+end
+function C.tick(s)
+ local p=s.player;local t=p.tasks[p.active_task]
+ if not t or not t.chain then return end
+ if not D.valid(s,t) then
+  t.state="cancelled";p.active_task=nil;D.settle(s,t,false)
+ elseif s.hour>=t.deadline then
+  assert(resolve(s,t.id,false));D.settle(s,t,false)
+ end
+end
 function C.cancel(s,id)
  local p=s.player;local t=p.tasks[id]
  if not t or t.state~="accepted" or p.active_task~=id or t.operation or t.kind=="field_contract" then return nil,"cannot withdraw active or terminal assignment" end
+ if t.chain then
+  D.settle(s,t,false)
+  local f=p.profiles[t.faction];f.rep=cap(f.rep-2,-100,100)
+ end
  t.state="cancelled";p.active_task=nil;return true
 end
 function C.leave(s)
@@ -135,8 +190,8 @@ function C.leave(s)
  if not old then return nil,"independent" end
  if p.active_task and p.tasks[p.active_task].kind=="field_contract" then return nil,"withdraw field mission first" end
  local f=p.profiles[old];f.archived_rank=math.max(f.archived_rank,p.rank);f.rep=cap(f.rep-12,-100,100)
- if p.active_task then p.tasks[p.active_task].state="cancelled";p.active_task=nil end
- p.member=nil;rank(p,0);p.suspended=false;p.leader_failures=0;p.warning=false
+ if p.active_task then C.cancel(s,p.active_task) end
+ p.affiliation=p.affiliation+1;p.member=nil;rank(p,0);p.suspended=false;p.leader_failures=0;p.warning=false
  return true
 end
 function C.authorize(s,attacker,node)
@@ -184,7 +239,8 @@ end
 function C.command(s,op,action)
  local p=s.player;local o=s.active[op]
  local allowed={follow=true,hold=true,assist=true,retreat=true,regroup=true,request_wave=true}
- if not o or not allowed[action] or not o.player or not C.authority(s,4,o.attacker) or o.player.faction~=p.member then return nil,"command not authorized" end
+ if not o or not allowed[action] or not o.player or o.mode=="solo" or not C.authority(s,4,o.attacker)
+  or o.player.faction~=p.member or o.authorization.affiliation~=p.affiliation then return nil,"command not authorized" end
  for i=#p.command_log,1,-1 do local last=p.command_log[i];if last.hour~=s.hour then break end;if last.op==op and last.action==action then return nil,"duplicate command" end end
  p.command_log[#p.command_log+1]={op=op,action=action,hour=s.hour}
  o.command=action
@@ -205,6 +261,10 @@ function C.validate(s)
  assert(p.rank_name==(p.rank==0 and "Independent" or C.ranks[p.rank]) and p.personal_cash>=0,"career")
  assert(not p.member or s.factions[p.member],"member faction")
  if p.active_task then assert(p.tasks[p.active_task] and p.tasks[p.active_task].state=="accepted","active assignment") end
+ for id,t in pairs(p.tasks) do
+  assert(t.id==id and s.factions[t.faction] and (t.state~="accepted" or id==p.active_task),"task identity")
+  if t.chain then D.validate(s,t,C.field_pay(t.kind) or 0) end
+ end
  local n=0;for id,f in pairs(p.profiles) do n=n+1;assert(s.factions[id] and f.rep>=-100 and f.rep<=100 and f.points>=0,"player profile") end;assert(n==11)
  return true
 end

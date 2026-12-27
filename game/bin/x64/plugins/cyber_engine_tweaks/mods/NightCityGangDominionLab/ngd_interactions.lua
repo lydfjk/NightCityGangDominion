@@ -24,4 +24,9 @@ function J.offer(s,M,fid)
  else choices={"ask_contact","withdraw"}end
  return {faction=fid,greeting=r[1],entry_hook=r[2],member_hook=r[3],state=state,choices=choices,synthetic=true,live_allowed=false}
 end
+function J.request(s,M,fid,kind)
+ local offer=J.offer(s,M,fid)
+ if not offer or offer.state~="active" or offer.choices[1]=="withdraw" then return nil,"contact unavailable" end
+ return M.career.assignment(s,fid,kind)
+end
 return J

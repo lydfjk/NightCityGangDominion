@@ -24,6 +24,7 @@ end
 -- Required positive and negative booleans. Unknown is NOT false.
 function H.gate(c)
  if type(c)~="table" then return false,"no context" end
+ if c.dialogue or c.cutscene or c.apartment then return false,"protected scene" end
  for _,k in ipairs({"free_roam","prologue_done","player_alive","scene_verified"})do if c[k]~=true then return false,k end end
  for _,k in ipairs({"quest_protected","safe_zone","native_encounter","loading","paused","fast_travel","menu_open","in_combat"})do
   if c[k]~=false then return false,k end
@@ -86,6 +87,12 @@ function H.resolve(s,id,outcome)
  local a=s.threats.active;if not a or a.id~=id or a.state~="active" then return nil,"no active encounter" end
  return finish(s,id,outcome)
 end
+function H.finish_battle(s,id,outcome)
+ local a=s.threats.active
+ if not s.front or s.front.source~=id or not a or a.id~=id or a.incident.stage~="combat"
+  or outcome~="repelled" and outcome~="v_down" then return end
+ return finish(s,id,outcome)
+end
 function H.pending_allowed(s,id,c)
  local a=s.threats.active
  if not a or a.id~=id or a.state~="requested" or s.threats.level==0 or not H.gate(c) then return false end
@@ -107,7 +114,15 @@ function H.observe(s,id,c,obs)
  local a=s.threats.active;local old=a.incident.stage
  local ok,err=I.observe(a,obs,s.threats.clock);if not ok then return nil,err end
  if ok=="escaped" then return finish(s,id,"escaped")end
- if old~=a.incident.stage then log(s.threats,"incident_stage",{id=id,from=old,to=a.incident.stage,variant=a.incident.variant})end
+ if old~=a.incident.stage then
+  log(s.threats,"incident_stage",{id=id,from=old,to=a.incident.stage,variant=a.incident.variant})
+  if a.faction and a.incident.stage=="combat" and obs.response=="fight" and not a.provoked then
+   a.provoked=true
+   local profile=s.player.profiles[a.faction]
+   profile.rep=clamp(profile.rep-3,-100,100)
+   log(s.threats,"provoked_fight",{id=id,faction=a.faction,rep=profile.rep})
+  end
+ end
  return {id=id,stage=a.incident.stage,variant=a.incident.variant,synthetic=true,live_allowed=false}
 end
 function H.pay(s,id,c,amount,confirm)
@@ -119,6 +134,7 @@ function H.pay(s,id,c,amount,confirm)
  return finish(s,id,"paid")
 end
 function H.tick(s,c,dt)
+ if s.front and s.front.kind=="corporate" then return end
  local t=s.threats
  if not finite(dt) or dt<0 or dt>5 then return H.suspend(s,"invalid active delta") end
  local gate,why=H.gate(c)
@@ -140,7 +156,11 @@ function H.tick(s,c,dt)
  if t.accum<H.INTERVAL then return nil end;t.accum=t.accum-H.INTERVAL
  if owner and H.hostile(s,owner) then
   if t.attention_owner~=owner then t.attention=0;t.attention_owner=owner end
-  local old=t.attention;t.attention=clamp(t.attention+12,0,100)
+  local old=t.attention
+  local rep=s.player.profiles[owner].rep
+  local rate=12+math.floor(math.max(0,-rep-50)/10)
+  if s.player.member and s.relations[R.key(s.player.member,owner)].status=="war" then rate=rate+4 end
+  t.attention=clamp(t.attention+rate,0,100)
   if old<48 and t.attention>=48 then log(t,"scrutiny",{faction=owner}) end
  else t.attention=0;t.attention_owner=nil end
  if t.clock<t.cooldown then return nil end

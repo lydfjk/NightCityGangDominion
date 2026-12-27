@@ -16,9 +16,13 @@ MODS_DIR = Path("bin/x64/plugins/cyber_engine_tweaks/mods")
 LAB = ROOT / "game" / MODS_DIR / "NightCityGangDominionLab"
 CET = ROOT / "engine/cet"
 CORE_FILES = (
-    "core.lua", "ngd_career.lua", "ngd_field.lua", "ngd_incidents.lua", "ngd_interactions.lua",
-    "ngd_logistics.lua", "ngd_missions.lua", "ngd_mobile.lua", "ngd_registry.lua",
-    "ngd_tactics.lua", "ngd_territory.lua", "ngd_threats.lua",
+    "ngd_corp_registry.lua", "ngd_corporate.lua", "ngd_corp_field.lua",
+    "ngd_battle.lua", "ngd_front.lua", "ngd_relay.lua", "ngd_transport.lua",
+    "ngd_convoy.lua", "ngd_freight.lua", "ngd_fleet.lua", "ngd_routes.lua",
+    "ngd_supply.lua", "ngd_depot.lua",
+    "core.lua", "ngd_archetypes.lua", "ngd_records.lua", "ngd_assignments.lua", "ngd_career.lua", "ngd_field.lua", "ngd_incidents.lua", "ngd_interactions.lua",
+    "ngd_logistics.lua", "ngd_missions.lua", "ngd_mobile.lua", "ngd_network.lua", "ngd_registry.lua",
+    "ngd_tactics.lua", "ngd_territory.lua", "ngd_threats.lua", "ngd_objectives.lua", "ngd_waves.lua", "ngd_personnel.lua", "ngd_recon.lua", "ngd_sortie.lua",
 )
 PAYLOAD_FILES = {*CORE_FILES, "init.lua", "ngd_cet_diagnostics.lua"}
 MANIFEST = "manifest.json"
@@ -85,12 +89,12 @@ def read_package(archive):
     return files
 
 
-def publish(files, parent):
-    target = parent / MOD
+def publish(files, parent, mod=MOD):
+    target = parent / mod
     if target.exists() or target.is_symlink() or target.is_junction():
         raise FileExistsError(f"Existing mod folder: {target}")
     with tempfile.TemporaryDirectory(dir=parent, prefix=".ngd-stage-") as temporary:
-        stage = Path(temporary) / MOD
+        stage = Path(temporary) / mod
         stage.mkdir()
         for name, data in files.items():
             path = stage / PurePosixPath(name)

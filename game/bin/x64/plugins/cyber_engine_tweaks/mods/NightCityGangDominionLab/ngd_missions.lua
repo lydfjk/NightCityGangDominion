@@ -2,7 +2,8 @@
 -- never base-game quest flags. Only territorial authorization in core changes ownership.
 local Q={}
 local function sorted(t)local a={};for k in pairs(t)do a[#a+1]=k end;table.sort(a);return a end
-local kinds={escort="logistics",defense="defense",recon="service",mediation="diplomacy",service="service",recovery="logistics",command="command"}
+local N=require("ngd_network")
+local kinds={circuit="logistics",escort="logistics",defense="defense",recon="service",mediation="diplomacy",service="service",recovery="logistics",command="command"}
 local function event(s,k,m)s.events[#s.events+1]={kind=k,hour=s.hour,id=m.id,faction=m.faction,mission_type=m.kind,node=m.node};s.metrics[k]=(s.metrics[k] or 0)+1 end
 function Q.init(s)s.missions={serial=0,board={},last_offer={},active=nil,paid=0,refunded=0,forfeited=0,escrowed=0,world_events={},event_serial=0,last_incident={}}end
 local function issue(s,fid,kind,node,other,op)
@@ -30,6 +31,7 @@ local function valid(s,m)
  local f=s.factions[m.faction];local n=m.node and s.nodes[m.node]
  if m.kind=="recovery" then return f.state=="reforming" or f.state=="returning" end
  if f.state~="active" then return false end
+ if m.kind=="circuit" then return N.route_allowed(s,m.faction,m.node,"escort") end
  if m.kind=="defense" then local o=s.active[m.op];return o and o.defender==m.faction and n and n.owner==m.faction end
  if m.kind=="recon" then return n and n.owner==m.other and m.other~=m.faction end
  if m.kind=="mediation" then local r=s.relations[m.faction<m.other and m.faction.."|"..m.other or m.other.."|"..m.faction];return r and r.status=="peace" and r.tension>=18 end
@@ -58,6 +60,10 @@ function Q.scan(s,M)
  for _,fid in ipairs(M.registry.ids)do local f=s.factions[fid]
   if f.state=="reforming" or f.state=="returning" then incident(s,"recovery",fid);issue(s,fid,"recovery")
   elseif f.state=="active" then
+   if s.networks[fid] then
+    local node=N.destination(s,fid)
+    if node then issue(s,fid,"circuit",node) end
+   end
    local low,ln,own
    for _,node in ipairs(sorted(s.nodes))do local n=s.nodes[node];if n.owner==fid and n.state=="stable" then
     if not own then own=node end
@@ -103,12 +109,20 @@ function Q.accept(s,id,M)
  local f=s.factions[m.faction];local reward=M.career.field_pay(kinds[m.kind])
  if f.cash<reward then return nil,"employer cannot fund reward" end
  if m.kind=="escort" then
+  if M.logistics.offline(s,m.node) then return nil,"depot offline" end
   if f.supply<12 then return nil,"supply unavailable" end
+  if f.headquarters~=m.node and M.fleet.status(s,m.faction).freight==0 then return nil,"no freight vehicle" end
   for _,sh in pairs(s.logistics.in_transit)do if sh.target==m.node then return nil,"shipment already inbound" end end
  end
  local task,err=M.career.bind_field(s,m.faction,kinds[m.kind],id);if not task then return nil,err end
  f.cash=f.cash-reward;m.task=task;m.reward=reward;m.escrow=reward;m.state="accepted";m.accepted=s.hour;m.deadline=s.hour+72;q.active=id;q.escrowed=q.escrowed+reward
  if m.kind=="command" then m.initial_garrison=s.nodes[m.node].garrison end
+ if m.kind=="circuit" then
+  local id=M.mobile.dispatch(s,M,m.faction,m.node,"escort",2)
+  if not id then settle(s,m,"cancelled",M);return nil,"convoy unavailable" end
+  local g=s.mobile.groups[id]
+  m.group=id;g.mission=m.id;m.deadline=s.hour+2*g.travel+30
+ end
  if m.kind=="escort" then
   m.shipment=M.logistics.dispatch(s,m.faction,m.node,12)
   if not m.shipment then settle(s,m,"cancelled",M);return nil,"shipment unavailable" end
@@ -119,7 +133,13 @@ function Q.observe(s,id,kind,M)
  local m=s.missions.board[id]
  if not m or m.state~="accepted" or m.kind~=kind or m.observed or s.hour>=m.deadline then return nil,"invalid observation" end
  -- This is an explicit test adapter observation, not proof of real gameplay.
+ if kind=="circuit" then
+  local g=s.mobile.groups[m.group]
+  if not g or g.state~="on_site" or g.mission~=id or not valid(s,m) then return nil,"meet the convoy at its destination" end
+  m.observed=s.hour;return true
+ end
  if kind=="escort" and not s.logistics.in_transit[m.shipment] then return nil,"escort must join before arrival" end
+ if kind=="escort" and s.logistics.in_transit[m.shipment].road then return nil,"field escort already committed" end
  if kind=="defense" and not valid(s,m) then return nil,"defense already ended" end
  if kind~="escort" and kind~="defense" then
   if s.hour<m.accepted+6 or not valid(s,m) then return nil,"objective not ready" end
@@ -144,7 +164,10 @@ function Q.tick(s,M)
  for _,id in ipairs(sorted(q.board))do local m=q.board[id]
   if m.state=="offered" and (s.hour>=m.expires or not valid(s,m)) then m.state="expired";m.finished=s.hour;event(s,"mission_expired",m)
   elseif m.state=="accepted" then
-   if m.kind=="escort" then local r=s.logistics.receipts[m.shipment]
+   if m.kind=="circuit" then
+    if m.returned then settle(s,m,m.delivered and m.observed and "success" or "failed",M)
+    elseif s.hour>=m.deadline or not s.mobile.groups[m.group] then settle(s,m,"failed",M) end
+   elseif m.kind=="escort" then local r=s.logistics.receipts[m.shipment]
     if r then settle(s,m,m.observed and r.received>=6 and "success" or "failed",M)
     elseif s.hour>=m.deadline then settle(s,m,"failed",M)end
    elseif m.kind=="defense" then local o=s.completed[m.op]

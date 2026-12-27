@@ -4,7 +4,22 @@ local T=require("ngd_territory");local Q=require("ngd_missions");local L=require
 local H=require("ngd_threats")
 local F=require("ngd_field");local G=require("ngd_mobile");local A=require("ngd_tactics");local J=require("ngd_interactions")
 local I=require("ngd_incidents")
-local M={VERSION=7,STEP_HOURS=6,registry=R,career=C,logistics=L,territory=T,missions=Q,threats=H,field=F,mobile=G,tactics=A,interactions=J}
+local O=require("ngd_objectives")
+local W=require("ngd_waves")
+local N=require("ngd_network")
+local K=require("ngd_archetypes")
+local Personnel=require("ngd_personnel")
+local Front=require("ngd_front")
+local Relay=require("ngd_relay")
+local M={VERSION=14,recon=require("ngd_recon"),archetypes=K,STEP_HOURS=6,network=N,registry=R,career=C,logistics=L,territory=T,missions=Q,threats=H,field=F,mobile=G,tactics=A,interactions=J}
+M.sortie=require("ngd_sortie")
+M.records=require("ngd_records")
+M.fleet=require("ngd_fleet")
+M.block_road=require("ngd_routes").block
+M.convoys=require("ngd_freight")
+M.supply=require("ngd_supply")
+M.corporate=require("ngd_corporate")
+M.observe_corporate_attack=require("ngd_corp_field").observe
 local function clone(t) if type(t)~="table" then return t end;local c={};for k,v in pairs(t) do c[k]=clone(v) end;return c end
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
 local function sorted(t) local a={};for k in pairs(t) do a[#a+1]=k end;table.sort(a);return a end
@@ -54,7 +69,7 @@ local function check(s)
  for id,f in pairs(s.factions) do
   assert(R.factions[id] and finite(f.cash) and f.cash>=0 and finite(f.supply) and f.supply>=0 and finite(f.units) and f.units>=0 and f.units%1==0 and finite(f.morale) and f.morale>=0 and f.morale<=1,"faction "..id)
   assert(f.state=="active" or f.state=="dispersed" or f.state=="reforming" or f.state=="returning","state")
-  if f.state=="active" or f.state=="returning" then assert(M.owned(s,id,false)>0,"no territory "..id) else assert(M.owned(s,id,false)==0,"exile owns") end
+  if f.state=="active" or f.state=="returning" then assert(s.networks[id] or M.owned(s,id,false)>0,"no territory "..id) else assert(M.owned(s,id,false)==0,"exile owns") end
   if f.state=="dispersed" then assert(f.units==0 and f.cash==0 and f.supply==0,"unfunded exile") end
   assert(M.committed(s,id)<=f.units,"double allocation "..id)
  end
@@ -62,7 +77,7 @@ local function check(s)
   assert(R.nodes[id] and (n.owner==nil or s.factions[n.owner]),"node "..id)
   assert(n.state=="stable" or n.state=="stabilizing" or n.state=="unassigned","node state")
   assert((n.state=="unassigned")== (n.owner==nil),"owner state")
-  if n.state=="stabilizing" then assert(finite(n.stable_at),"stabilization") end
+  if n.state=="stabilizing" then assert(finite(n.stable_at) and n.holder==n.owner and (not n.stable_owner or s.factions[n.stable_owner]),"stabilization") else assert(not n.holder,"unexpected holder") end
  end
  for k,r in pairs(s.relations) do
   assert(k==R.key(r.a,r.b) and s.factions[r.a] and s.factions[r.b] and r.a~=r.b,"relation identity")
@@ -71,7 +86,7 @@ local function check(s)
  end
  for id,o in pairs(s.active) do
   assert(o.id==id and o.status=="active" and s.nodes[o.node] and s.factions[o.attacker] and (not o.defender or s.factions[o.defender]),"operation")
-  assert(s.nodes[o.node].owner==o.defender and s.node_ops[o.node]==id and not activeNodes[o.node] and not seenAttack[o.attacker],"duplicate/conflicting operation")
+  assert((s.nodes[o.node].owner or N.at(s,o.node))==o.defender and s.node_ops[o.node]==id and not activeNodes[o.node] and not seenAttack[o.attacker],"duplicate/conflicting operation")
   assert(o.kind=="skirmish" or o.kind=="territorial" or o.kind=="recovery","operation kind")
   assert(o.kind~="territorial" or o.player,"territorial operation lacks explicit V authorization")
   assert(o.kind~="recovery" or not o.defender,"AI recovery must use unassigned foothold")
@@ -79,14 +94,9 @@ local function check(s)
    assert(o.kind=="skirmish" and (r.status=="peace" or r.status=="war") or o.kind=="territorial" and r.status=="war","treaty violation")
   end
   assert(o.attack_alloc>=0 and o.defense_alloc>=0,"allocation")
-  if o.field_control~=nil then
-   local control=o.field_control
-   assert(type(control)=="table" and o.kind=="territorial" and o.phases==4,"field control operation")
-   assert(control.lease=="operation:"..id..":attack" or control.lease=="operation:"..id..":defense","field control lease")
-   local side=control.lease:match("([^:]+)$")
-   assert(finite(control.wave) and control.wave%1==0 and control.wave>=1 and control.wave<=o.waves[side],"field control wave")
-   assert(finite(control.hour) and control.hour>=0 and control.hour<=s.hour and control.hour%M.STEP_HOURS==0,"field control time")
-  end
+  W.validate(s,o)
+  if o.raid then Relay.validate(o) else assert(not o.authorization or not o.authorization.scenario,"missing scenario") end
+  if o.kind~="skirmish" then O.validate(s,o) end
   activeNodes[o.node]=true;seenAttack[o.attacker]=true
  end
  for node,id in pairs(s.node_ops) do assert(s.active[id] and s.active[id].node==node,"stale index") end
@@ -99,7 +109,8 @@ local function check(s)
   end
  end
  assert(finite(s.runtime_remainder) and s.runtime_remainder>=0 and s.runtime_remainder<21600,"runtime remainder")
- L.validate(s);C.validate(s);T.validate(s,M);Q.validate(s);H.validate(s);G.validate(s);F.validate(s);return true
+ if s.corporate~=nil then M.corporate.validate(s.corporate,s.hour) end
+ Personnel.validate(s);N.validate(s,M);O.validate_world(s);L.validate(s);M.convoys.validate(s);M.fleet.validate(s);M.supply.validate(s);C.validate(s);T.validate(s,M);Q.validate(s);H.validate(s);G.validate(s);F.validate(s);Front.validate(s);return true
 end
 function M.validate(s) return check(s) end
 function M.snapshot(s) check(s);return clone(s) end
@@ -114,6 +125,37 @@ function M.restore(t)
   -- Preserve the previous field level for this campaign. Future settings are independent.
   s.tactical_level=s.intensity;s.version=7
  end
+ if s.version==7 and s.lab_only and s.scenario==R.mode then
+  O.migrate(s);N.init(s)
+  for _,o in pairs(s.active) do W.init(o) end
+  for _,n in pairs(s.nodes) do
+   if n.state=="stabilizing" then n.holder=n.owner;n.stable_owner=n.previous_owner else n.stable_owner=n.owner end
+  end
+  s.version=8
+ end
+ if s.version==8 and s.lab_only and s.scenario==R.mode then
+  Personnel.init(s)
+  for _,id in ipairs(sorted(s.active)) do
+   local o=s.active[id]
+   o.defense_reserved=math.min(o.defense_reserved or 0,o.defense_alloc)
+   if o.elapsed>0 then Personnel.arrive(s,M,o) end
+  end
+  for _,l in pairs(s.field.leases) do
+   if l.kind=="operation" and l.wave_id and s.active[l.source].kind=="territorial" then
+    l.deployment=l.wave_id;l.side=l.id:match(":([^:]+)$")
+   end
+  end
+  s.version=9
+ end
+ if s.version==9 and s.lab_only and s.scenario==R.mode then Front.init(s);s.version=10 end
+ if s.version==10 and s.lab_only and s.scenario==R.mode then
+  for _,o in pairs(s.active) do if o.raid then o.raid.transports={} end end
+  s.version=11
+ end
+ if s.version==11 and s.lab_only and s.scenario==R.mode then M.convoys.init(s);s.version=12 end
+ if s.version==12 and s.lab_only and s.scenario==R.mode then M.fleet.init(s);s.version=13 end
+ if s.version==13 and s.lab_only and s.scenario==R.mode then M.supply.init(s,false);s.version=14 end
+ for _,o in pairs(s.active) do W.restore(o) end
  check(s);return s
 end
 function M.new(opt)
@@ -131,7 +173,7 @@ function M.new(opt)
    crisis=false,headquarters=id.."01",cooldown=0,recoveries=0,peak=l.slots}
  end
  for _,node in ipairs(sorted(R.nodes)) do
-  local n=R.nodes[node];s.nodes[node]={id=node,owner=n.lab_owner,previous_owner=nil,state=n.lab_owner and "stable" or "unassigned"}
+  local n=R.nodes[node];s.nodes[node]={id=node,owner=n.lab_owner,stable_owner=n.lab_owner,previous_owner=nil,state=n.lab_owner and "stable" or "unassigned"}
   s.ownership_history[node]={}
   if n.lab_owner then s.ownership_history[node][n.lab_owner]=true end
  end
@@ -139,7 +181,8 @@ function M.new(opt)
   local a,b=ids[i],ids[j];local k=R.key(a,b);local e=R.relations[k]
   s.relations[k]={a=a,b=b,score=e and e.score or 0,evidence=e and e.evidence or "unverified",source=e and e.source or nil,status="peace",changed=0,cooldown=0,tension=e and math.max(0,-e.score) or 0}
  end end
- T.init(s);Q.init(s);L.init(s,R);C.init(s,ids);F.init(s);G.init(s,opt);Q.scan(s,M);H.init(s,opt);check(s);return s
+ if opt.corporate==true then M.corporate.enable(s) end
+ Front.init(s);Personnel.init(s);N.init(s,opt.mobile_hq);T.init(s);Q.init(s);L.init(s,R);M.convoys.init(s);M.fleet.init(s);C.init(s,ids);O.init(s);F.init(s);G.init(s,opt);Q.scan(s,M);H.init(s,opt);M.supply.init(s,opt.supply_war);check(s);return s
 end
 local function set_relation(s,a,b,status,reason)
  local r=relation(s,a,b);local prev=r.status
@@ -165,7 +208,11 @@ local function set_relation(s,a,b,status,reason)
 end
 local function finalize(s,o,status,reason)
  if not s.active[o.id] then return end
+ if s.front and s.front.source==o.id then Front.end_scene(s,reason) end
  F.release_source(s,"operation",o.id)
+ Personnel.close(s,o,status)
+ W.close(o,s.hour,status)
+ if o.kind=="skirmish" then o.reinforcements=nil end
  o.status=status;o.finished=s.hour;o.reason=reason;s.active[o.id]=nil;s.node_ops[o.node]=nil;s.completed[o.id]=o;T.return_defense(s,o)
  s.factions[o.attacker].cooldown=math.max(s.factions[o.attacker].cooldown,s.hour+(o.kind=="skirmish" and 48 or 72))
  event(s,"operation_"..status,{op=o.id,attacker=o.attacker,defender=o.defender,node=o.node,reason=reason,operation_kind=o.kind});C.on_result(s,o)
@@ -197,9 +244,10 @@ function M.player_diplomacy(s,other,status,reason,confirm)
 end
 function M.threat(s,node,phase)
  local n,p=assert(s.nodes[node]),assert(R.nodes[node])
- if not n.owner then return 9 end
- local f,l=s.factions[n.owner],R.factions[n.owner].lab
- local count=math.max(1,M.owned(s,n.owner,false));local support=math.max(0,M.owned(s,n.owner,true)-1)
+ local owner=n.owner or N.at(s,node)
+ if not owner then return 9 end
+ local f,l=s.factions[owner],R.factions[owner].lab
+ local count=math.max(1,M.owned(s,owner,false));local support=math.max(0,M.owned(s,owner,true)-1)
  local organization=health(f)*(.55+.45*f.morale)*(f.crisis and .72 or 1)
  local base=12+2.45*f.units/count
  local network=(f.headquarters==node) and (1+.22*math.min(8,support)) or 1
@@ -211,11 +259,8 @@ function M.set_tactical_level(s,level)
  return true
 end
 function M.roles(s,id,node,phase)
- local f,l=s.factions[id],R.factions[id].lab;local h=health(f);local p=R.nodes[node];local roles={"standard"}
- if l.heavy and h>=.57 and f.supply>=20 then roles[#roles+1]="heavy" end
- if l.runner and h>=.54 and f.supply>=15 then roles[#roles+1]="netrunner" end
- if l.elite and h>=.72 and phase>=2 and f.supply>=28 then roles[#roles+1]="elite_max_tier" end
- if l.implant and h>=.78 and phase>=3 and f.supply>=35 then roles[#roles+1]="elite_implant_tier" end
+ local f,l=s.factions[id],R.factions[id].lab;local h=health(f);local p=R.nodes[node]
+ local roles=K.roles(id,phase,f.supply,h)
  local transport=l.road and p.road and "ground_candidate" or "foot"
  if l.air and p.air_candidate and phase>=3 and h>=.82 and f.supply>=48 then transport="av_candidate" end
  return roles,transport
@@ -224,15 +269,18 @@ function M.unit_plan(s,faction,node,phase)
  local roles,arrival=M.roles(s,faction,node,phase)
  local plans={}
  for _,role in ipairs(roles) do
-  plans[#plans+1]={logical_id="NGD."..faction.."."..role,
-   display_faction=R.factions[faction].name,role=role,
-   template_status="requires audited game record",physical_spawn_allowed=false}
+  plans[#plans+1]=K.profile(faction,role)
  end
  return {faction=faction,node=node,phase=phase,arrival_candidate=arrival,units=plans,physical_spawn_allowed=false}
 end
 local function ready(s,a,node,kind,token,allow_extinction,existing)
  local f,n=s.factions[a],s.nodes[node]
- if not f or not n or n.owner==a then return nil,"invalid target" end
+ if not f or not n or n.protected or n.owner==a then return nil,"invalid target" end
+ local camp=N.at(s,node)
+ if s.networks[a] and kind~="skirmish" then return nil,"mobile headquarters cannot acquire territory" end
+ if camp and (camp==a or kind~="territorial" or not token or token.camp~=camp or not allow_extinction) then
+  return nil,"mobile headquarters requires a confirmed raid"
+ end
  if f.state~="active" and f.state~="reforming" then return nil,"not operational" end
  if kind=="skirmish" then
   if not n.owner or f.state~="active" then return nil,"no eligible skirmish" end
@@ -246,7 +294,7 @@ local function ready(s,a,node,kind,token,allow_extinction,existing)
  elseif kind=="territorial" then
   if not token then return nil,"V authorization missing" end
   if n.owner and M.owned(s,n.owner,false)==1 and not allow_extinction then return nil,"last territory: explicit extinction confirmation required" end
-  if n.owner then local r=relation(s,a,n.owner)
+  if n.owner or camp then local r=relation(s,a,n.owner or camp)
    if r.status~="war" and r.status~="peace" then return nil,"binding treaty: negotiate before escalation" end
   end
  end
@@ -262,16 +310,19 @@ local function ready(s,a,node,kind,token,allow_extinction,existing)
  local route=L.route(s,a,node)
  local cost=kind=="skirmish" and 4 or 12
  local supply=kind=="skirmish" and 3 or 8+math.floor(route.cost/3)
- if (not existing and s.hour<f.cooldown) or (not existing and M.free(s,a)<1) or f.cash<cost or f.supply<supply then return nil,"not ready" end
+ if (not existing and s.hour<f.cooldown) or (not existing and M.free(s,a)<1 and not (token and token.mode=="solo")) or f.cash<cost or f.supply<supply then return nil,"not ready" end
  return route,cost,supply
 end
 local function launch(s,a,node,kind,token,allow_extinction,existing)
  local route,cost,supply=ready(s,a,node,kind,token,allow_extinction,existing)
  if not route then return nil,cost end
  local f,n=s.factions[a],s.nodes[node]
- if kind=="territorial" and n.owner and relation(s,a,n.owner).status~="war" then set_relation(s,a,n.owner,"war","confirmed V escalation") end
- local alloc=mobilization(s,a);if kind=="skirmish" then alloc=math.min(alloc,6) end
- local d=n.owner;local defensive,from_garrison=0,0
+ local camp=N.at(s,node)
+ local d=n.owner or camp
+ if kind=="territorial" and d and relation(s,a,d).status~="war" then set_relation(s,a,d,"war","confirmed V escalation") end
+ local alloc=token and token.mode=="solo" and 0 or mobilization(s,a);if kind=="skirmish" then alloc=math.min(alloc,6) end
+ if token and token.units then alloc=token.units end
+ local defensive,from_garrison=0,0
  if d then
   local g=s.factions[d];defensive=math.min(M.free(s,d)+n.garrison,math.max(1,math.ceil(g.units/math.max(1,M.owned(s,d,false))*(g.headquarters==node and 1.8 or 1))))
   if kind=="skirmish" then defensive=math.min(defensive,6) end
@@ -281,6 +332,7 @@ local function launch(s,a,node,kind,token,allow_extinction,existing)
  local o=existing
  if o then
   F.release_source(s,"operation",o.id)
+  W.close(o,s.hour,"escalated");o.last={}
   o.kind=kind;o.attack_alloc=o.attack_alloc+alloc;o.defense_alloc=o.defense_alloc+defensive;o.defense_reserved=(o.defense_reserved or 0)+from_garrison
   -- mobilization above used free forces after the old allocation; capped by actual free stock.
   o.phase=1;o.progress=0;o.best=0;o.stalled=0;o.elapsed=0;o.escalated_at=s.hour
@@ -293,9 +345,10 @@ local function launch(s,a,node,kind,token,allow_extinction,existing)
   s.active[id]=o;s.node_ops[node]=id
   event(s,"operation_started",{op=id,operation_kind=kind,attacker=a,defender=d,node=node})
  end
- o.route=route;o.arrives=s.hour+route.hours;o.phases=(kind=="territorial" and d and s.factions[d].headquarters==node) and 4 or 1
+ o.route=route;o.arrives=s.hour+route.hours;o.camp=camp;o.phases=(kind=="territorial" and d and (camp or s.factions[d].headquarters==node)) and 4 or kind=="territorial" and 2 or 1
+ W.init(o)
  o.allow_extinction=allow_extinction==true
- if token then C.bind_operation(s,o,token);event(s,"v_authorized",{op=o.id,attacker=a,node=node,extinction=o.allow_extinction}) end
+ if token then C.bind_operation(s,o,token);O.bind(s,o,token.mode,token.challenge);event(s,"v_authorized",{op=o.id,attacker=a,node=node,extinction=o.allow_extinction}) end
  return o
 end
 function M.begin(s,a,node)
@@ -303,11 +356,25 @@ function M.begin(s,a,node)
  return launch(s,a,node,f.state=="reforming" and "recovery" or "skirmish")
 end
 function M.player_escalate(s,a,node,opt)
- opt=opt or {};if opt.confirm~=true then return nil,"explicit V confirmation required" end
+ opt=opt or {};if type(opt)~="table" or opt.confirm~=true then return nil,"explicit V confirmation required" end
  local token,err=C.authorize(s,a,node);if not token then return nil,err end
  local o=M.conflict(s,node)
  if o and (o.kind~="skirmish" or o.attacker~=a) then return nil,"node already engaged by other operation" end
- return launch(s,a,node,"territorial",token,opt.allow_extinction,o)
+ local mode,why=O.options(s,a,node,opt,o)
+ if not mode then return nil,why end
+ if s.front and o and s.front.source==o.id then return nil,"leave the local clash first" end
+ if opt.scenario~=nil and not Relay.allowed(s,node,mode,opt.scenario) then return nil,"invalid bastion" end
+ if opt.units~=nil and mode~="squad" then return nil,"select squad command first" end
+ if mode=="squad" then
+  local units=opt.units or math.min(8,M.free(s,a))
+  if not finite(units) or units%1~=0 or units<1 or units>math.min(8,M.free(s,a)) then return nil,"invalid squad allocation" end
+  token.units=units
+ end
+ if opt.camp~=N.at(s,node) then return nil,"camp target mismatch" end
+ token.mode,token.challenge,token.camp=mode,opt.one_attempt,opt.camp
+ local op,err=launch(s,a,node,"territorial",token,opt.allow_extinction,o)
+ if op and opt.scenario then op.raid=Relay.new(opt.scenario);op.authorization.scenario=opt.scenario end
+ return op,err
 end
 function M.player_command(s,id,action)
  local ok,err=C.command(s,id,action);if not ok then return nil,err end
@@ -319,6 +386,8 @@ local function dispersed(s,fid)
  if M.owned(s,fid,false)>0 or f.state=="dispersed" or f.state=="reforming" then return end
  for _,id in ipairs(sorted(s.active)) do local o=s.active[id];if o.attacker==fid or o.defender==fid then finalize(s,o,"cancelled","faction dispersed") end end
  G.cancel_faction(s,fid)
+ s.personnel[fid].standby={}
+ if s.networks[fid] then s.networks[fid].anchor=nil end
  -- No permanent resources magically survive destruction in the laboratory.
  f.state="dispersed";f.cash=0;f.supply=0;f.units=0;f.morale=.35;f.headquarters=nil;f.crisis=true
  f.reform_at=s.hour+120;f.ready_at=nil;f.cooldown=f.reform_at
@@ -331,11 +400,19 @@ end
 local function capture(s,o)
  local n=s.nodes[o.node];local prev=n.owner;local f=s.factions[o.attacker]
  if o.kind=="skirmish" then error("skirmish cannot capture") end
+ if not O.authorized(s,o) then finalize(s,o,"cancelled","operation authority changed");return end
+ if o.camp then
+  if not o.allow_extinction or N.at(s,o.node)~=o.camp then finalize(s,o,"cancelled","camp changed");return end
+  finalize(s,o,"won","mobile command disbanded")
+  dispersed(s,o.camp)
+  event(s,"camp_lost",{node=o.node,faction=o.camp})
+  return
+ end
  if prev and (not o.player or (M.owned(s,prev,false)<=1 and not o.allow_extinction)) then
   finalize(s,o,"cancelled","extinction not authorized");return
  end
  finalize(s,o,"won","goal control")
- T.capture(s,o.node);n.previous_owner=prev;n.owner=o.attacker;n.state="stabilizing";n.stable_at=s.hour+48;n.stock=0
+ T.capture(s,o.node);n.previous_owner=prev;n.holder=o.attacker;n.owner=o.attacker;n.state="stabilizing";n.stable_at=s.hour+48;n.stock=0
  s.ownership_history[o.node][o.attacker]=true
  f.peak=math.max(f.peak,M.owned(s,o.attacker,false))
  if prev then
@@ -347,84 +424,130 @@ local function capture(s,o)
  if o.recovery then f.state="returning";f.headquarters=o.node;f.crisis=true;event(s,"recovery_capture",{faction=o.attacker,node=o.node}) end
  event(s,"capture",{node=o.node,faction=o.attacker,previous=prev})
 end
-local function complete_phase(s,o)
- o.field_control=nil
- if o.phase==o.phases then
-  capture(s,o)
- else
-  o.phase=o.phase+1;o.progress=0;o.best=0;o.stalled=0
-  F.reconcile(s)
-  event(s,"phase",{op=o.id,phase=o.phase})
+local function progress(s,o,delta)
+ local result=O.apply(o,delta)
+ if result=="complete" then
+  if o.phase==o.phases then capture(s,o)
+  else
+   W.close(o,s.hour,"phase completed");O.next_phase(o);F.reconcile(s)
+   event(s,"phase",{op=o.id,phase=o.phase,goal=O.goal(o).name})
+  end
+ elseif result=="lost" then
+  local a=s.factions[o.attacker];a.morale=math.max(.25,a.morale-.035)
+  finalize(s,o,"lost","defended")
  end
 end
-
-local bastion_goals={
- {name="entry",seconds=6}, {name="perimeter",seconds=10},
- {name="strongpoint",seconds=14}, {name="command_post",seconds=18},
-}
-
--- The synthetic runtime supplies the verified scene and the active lease.
-function M.observe_bastion(s,id,observation)
- local lease=s.field.leases[id]
- local o=lease and lease.kind=="operation" and s.active[lease.source]
- if not o or o.kind~="territorial" or not o.player or o.phases~=#bastion_goals
-  or o.phase~=lease.phase or o.arrives>s.hour or lease.status~="reserved" then
-  return nil,"no authorized bastion phase"
+function M.objective(s,id)
+ local o=s.active[id]
+ if o and o.kind=="territorial" and O.authorized(s,o) then
+  local desc=O.describe(o)
+  if o.raid then desc.relay=Relay.describe(o) end
+  return desc
  end
- local goal=bastion_goals[o.phase]
- local frame=observation
- if type(frame)~="table" or frame.synthetic~=true or frame.verified~=true or frame.phase~=o.phase
-  or frame.goal~=goal.name or frame.wave~=lease.wave or not finite(frame.tick) or frame.tick%1~=0
-  or frame.tick<=(lease.goal_tick or 0) or frame.tick>1e9
-  or not finite(frame.dt) or frame.dt<=0 or frame.dt>1
-  or type(frame.held)~="boolean" or type(frame.contested)~="boolean" then
-  return nil,"invalid bastion observation"
+end
+function M.operation_allowed(s,o)
+ if not O.authorized(s,o) then return false end
+ if o.raid then return o.authorization.scenario==o.raid.id and Relay.allowed(s,o.node,o.mode,o.raid.id) end
+ if o.kind=="skirmish" then
+  return s.factions[o.defender].headquarters~=o.node and not M.protection(s,o.attacker,o.defender)
  end
- lease.goal_tick=frame.tick
- o.field_control={lease=id,wave=lease.wave,hour=s.hour}
+ return true
+end
+function M.observe_operation(s,id,e,c)
+ local l=s.field.leases[id]
+ -- A solo foothold with no opposition has no NPC to reserve. This observer can
+ -- only report control to its named, unoccupied operation, never a contested one.
+ local site=type(id)=="string" and id:match("^site:(op%d+)$")
+ if site then
+  local o=s.active[site]
+  if o and o.mode=="solo" and not o.defender and not o.camp then
+   l={kind="operation",source=site,phase=o.phase,status="reserved",wave=0}
+  end
+ end
+ local o=l and l.kind=="operation" and s.active[l.source]
+ if o and o.raid then return nil,"relay requires field actions" end
+ if not o or o.kind~="territorial" or l.phase~=o.phase or l.status~="reserved" or s.hour<o.arrives
+  or not H.gate(c) or not F.at(c,o.node) or not O.authorized(s,o) then return nil,"inactive or unsafe operation" end
  local phase=o.phase
- if frame.held and not frame.contested then
-  -- Use an equivalent unit of progress in both modes so leaving resumes at the same phase.
-  o.progress=math.min(100,math.max(0,o.progress)+100*frame.dt/goal.seconds)
-  if o.progress>=100-1e-8 then complete_phase(s,o) end
+ local signal,err=O.observe(s,o,l,e)
+ if not signal then return nil,err end
+ if signal.lost then finalize(s,o,"lost","confirmed withdrawal")
+ else progress(s,o,signal.delta) end
+ return {phase=phase,goal=e.goal,progress=o.progress,advanced=o.phase~=phase,status=o.status,synthetic=true,live_allowed=false}
+end
+function M.cancel_operation(s,id,confirm)
+ local o=s.active[id]
+ if confirm~=true or not o or o.kind~="territorial" or not O.authorized(s,o) then return nil,"invalid cancellation" end
+ finalize(s,o,"cancelled","V revoked operation")
+ return true
+end
+
+local function observe_loss(s,id,e,c)
+ local l=s.field.leases[id]
+ local o=l and (l.kind=="operation" or l.kind=="detachment") and s.active[l.source]
+ if not o or o.kind~="territorial" or not o.people or l.phase~=o.phase or l.status~="reserved" or l.transit
+  or not H.gate(c) or not F.at(c,o.node) or not O.authorized(s,o) then return nil,"inactive or unsafe operation" end
+ local entry,err=Personnel.observe(s,o,l,e)
+ if not entry then return nil,err end
+ event(s,entry.wave and "wave_casualty" or "personnel_casualty",{op=o.id,faction=l.faction,unit=entry.id})
+ return clone(entry)
+end
+function M.observe_casualty(s,id,e,c)
+ local l=s.field.leases[id]
+ if s.front and l and l.source==s.front.source then return nil,"battle owns these units" end
+ return observe_loss(s,id,e,c)
+end
+local function finish_clash(s,o,won,report)
+ local r=relation(s,o.attacker,o.defender);r.tension=clamp(r.tension+4,0,100);r.score=clamp(r.score-1,-100,100)
+ local a,d=s.factions[o.attacker],s.factions[o.defender]
+ a.morale=clamp(a.morale+(won and .008 or -.006),.4,1)
+ d.morale=clamp(d.morale+(won and -.006 or .005),.4,1)
+ if report then
+  o.local_result=clone(report)
+  event(s,"local_clash",{op=o.id,winner=won and o.attacker or o.defender,helped=report.helped})
  end
- return {phase=phase,goal=goal.name,progress=o.progress,advanced=o.phase~=phase,
-  status=o.status,synthetic=true,live_allowed=false}
+ s.metrics.skirmish_resolved=(s.metrics.skirmish_resolved or 0)+1
+ finalize(s,o,won and "won" or "lost","local clash ended without territorial change")
 end
-
-local function field_controls_phase(s,o)
- local control=o.field_control
- local lease=control and s.field.leases[control.lease]
- return lease and lease.source==o.id and lease.wave==control.wave and lease.phase==o.phase
-  and control.hour==s.hour-M.STEP_HOURS
+local field_ops={
+ casualty=observe_loss,
+ clash=function(s,o,winner,report)finish_clash(s,o,winner=="attack",report) end,
+ fail=function(s,o,reason)finalize(s,o,"lost",reason) end,
+ advance=function(s,o)progress(s,o,100) end,
+ wave=function(s,o,side,trip)return W.emit(s,M,o,side or "defense",health,true,trip) end
+}
+function M.street(s,c,dt)return Front.street(s,M,c,dt) end
+function M.enter_depot(s,id,mode,c,confirm)return Front.depot(s,M,id,mode,c,confirm) end
+function M.enter_convoy(s,id,mode,c)return Front.convoy(s,M,id,mode,c) end
+function M.reroute_convoy(s,id,confirm)
+ local sh=M.convoys.find(s,id)
+ if s.front or not sh or confirm~=true or not M.convoys.can_route(s,sh) then return nil,"route authority required" end
+ return M.convoys.reroute(s,sh)
 end
-
-local function wave(s,o,side)
- local fid=side=="attack" and o.attacker or o.defender;if not fid then return 0 end
- local f,l=s.factions[fid],R.factions[fid].lab
- local h=health(f)*(side=="attack" and o.route.efficiency or 1);if h<.56 and (o.elapsed-1)%2~=0 then return 0 end
- local count=math.max(1,math.floor(1+2*h*l.quality+.4*(o.phase-1)))
- local roles,arrival=M.roles(s,fid,o.node,o.phase)
- o.waves[side]=o.waves[side]+1;o.waves[side.."_units"]=o.waves[side.."_units"]+count
- o.last[side]={units=count,roles=roles,arrival=arrival,faction=fid,phase=o.phase}
- return count*l.quality*(1+.16*(#roles-1))
+function M.supply_bastion(s,amount,confirm)
+ local id=s.player.member
+ if s.front or confirm~=true or not C.authority(s,4,id) then return nil,"commander required" end
+ return L.dispatch(s,id,s.factions[id].headquarters,amount,true)
 end
-local function lose_alloc(s,o,side)
- local id=side=="attack" and o.attacker or o.defender;local k=side.."_alloc"
- if id and o[k]>0 then o[k]=o[k]-1;s.factions[id].units=s.factions[id].units-1 end
-end
+function M.assign_escort(s,id,units,confirm)return M.convoys.assign(s,M,id,units,confirm) end
+function M.enter_battle(s,id,c)return Front.enter(s,M,id,c) end
+function M.battle(s)return Front.view(s) end
+function M.battle_option(s,k,args)return Front.option(s,k,args) end
+function M.battle_turn(s,cmd,c)return Front.turn(s,M,cmd,c,field_ops) end
+function M.leave_scene(s,reason)return Front.end_scene(s,reason or "interrupted") end
+function M.check_scene(s,c)return Front.check_scene(s,M,c) end
 local function resolve(s,o)
+ if not M.operation_allowed(s,o) then finalize(s,o,"cancelled",o.kind=="skirmish" and "protection triggered" or "authority changed");return end
  if s.hour<o.arrives then return end
- if o.kind=="skirmish" and o.defender then
-  local blocked=M.protection(s,o.attacker,o.defender)
-  if blocked then finalize(s,o,"cancelled","protection triggered");return end
- end
+ Personnel.arrive(s,M,o)
  o.elapsed=o.elapsed+1
  local a=s.factions[o.attacker];local d=o.defender and s.factions[o.defender]
  local la=R.factions[o.attacker].lab
- local wa,wd=wave(s,o,"attack"),wave(s,o,"defense")
+ local wa,wd=0,0
+ if not o.raid then wa=W.emit(s,M,o,"attack",health) end
+ wd=W.emit(s,M,o,"defense",health)
  if o.command=="request_wave" then
-  if a.cash>=2 and a.supply>=3 then pay(a,2,3);wa=wa+wave(s,o,"attack") end
+  wa=wa+W.emit(s,M,o,"attack",health,true)
   o.command=nil
  end
  o.active_suggestion=math.min(s.npc_cap,(o.last.attack and o.last.attack.units or 0)+(o.last.defense and o.last.defense.units or 0))
@@ -436,30 +559,37 @@ local function resolve(s,o)
   local network=(d.headquarters==o.node) and (1+.22*math.min(8,math.max(0,M.owned(s,o.defender,true)-1))) or 1
   def=(12+2.45*o.defense_alloc)*p.fort*T.fort(s.nodes[o.node])*health(d)*(.55+.45*d.morale)*(d.crisis and .72 or 1)*network*ld.quality*(1+.23*(o.phase-1))*(.82+.18*clamp(s.nodes[o.node].stock/12,0,1))+wd*1.9
  end
+ if o.mode=="solo" then power=power*.65
+ elseif o.attack_alloc==0 and wa==0 then power=0 end
  if o.command=="assist" then power=power*1.10 elseif o.command=="hold" then power=power*.92 elseif o.command=="regroup" then power=power*.95 end
  o.last.attack_power=power;o.last.defense_power=def
  local delta=clamp(23*(power/math.max(1,def)-.72),-23,34)
  if o.kind=="skirmish" then
   pay(a,1,1);if d then pay(d,1,1);s.nodes[o.node].stock=math.max(0,s.nodes[o.node].stock-1) end
   o.progress=o.progress+delta
-  if o.elapsed>=3 then
-   local r=relation(s,o.attacker,o.defender);r.tension=clamp(r.tension+4,0,100);r.score=clamp(r.score-1,-100,100)
-   a.morale=clamp(a.morale+(o.progress>0 and .008 or -.006),.4,1)
-   if d then d.morale=clamp(d.morale+(o.progress>0 and -.006 or .005),.4,1) end
-   -- No permanent attrition or territorial loss from a bounded autonomous clash.
-   s.metrics.skirmish_resolved=(s.metrics.skirmish_resolved or 0)+1
-   finalize(s,o,o.progress>0 and "won" or "lost","local clash ended without territorial change")
-  end
+  if o.elapsed>=3 then finish_clash(s,o,o.progress>0) end
   return
  end
- local field_controlled=field_controls_phase(s,o)
- if not field_controlled then o.progress=o.progress+delta end
+ if o.raid then
+  -- This named assault requires field evidence at all four sites.
+  if o.elapsed>=12 then finalize(s,o,"lost","relay response window expired") end
+  return
+ end
+ local field_controlled=o.observed_at==s.hour-M.STEP_HOURS
+ if d then s.nodes[o.node].stock=math.max(0,s.nodes[o.node].stock-2) end
+ if not field_controlled and o.elapsed%4==0 then
+  local function attrition(side)
+   local entry=Personnel.attrition(s,o,side,s.hour-M.STEP_HOURS)
+   if entry then event(s,"personnel_casualty",{op=o.id,faction=entry.faction,unit=entry.id}) end
+  end
+  if delta<9 then attrition("attack") end
+  if delta>0 then attrition("defense") end
+ end
+ local phase=o.phase
+ if not field_controlled then progress(s,o,delta) end
+ if o.status~="active" or phase~=o.phase then return end
  if o.progress>o.best+.5 then o.best=o.progress;o.stalled=0 else o.stalled=o.stalled+1 end
- pay(a,2,2+math.floor(o.route.cost/6));if d then pay(d,1,1);s.nodes[o.node].stock=math.max(0,s.nodes[o.node].stock-2) end
- if not field_controlled and o.elapsed%4==0 then if delta<9 then lose_alloc(s,o,"attack") end;if delta>0 then lose_alloc(s,o,"defense") end end
- if o.progress>=100 then
-  complete_phase(s,o)
- elseif o.progress<=-60 or o.stalled>=12 then
+ if o.stalled>=12 then
   a.morale=math.max(.25,a.morale-.035);finalize(s,o,"lost","defended or stalled")
  end
 end
@@ -467,7 +597,7 @@ local function restore_headquarters(s,id,node)
  local f=s.factions[id];f.headquarters=node;f.crisis=false;event(s,"headquarters_restored",{faction=id,node=node})
 end
 local function stabilize(s,node,n)
- n.state="stable";n.stable_at=nil
+ n.state="stable";n.stable_at=nil;n.stable_owner=n.owner;n.holder=nil
  local f=s.factions[n.owner]
  if f.state=="returning" then
   f.state="active";f.recoveries=f.recoveries+1;restore_headquarters(s,n.owner,node);C.revived(s,n.owner);event(s,"revived",{faction=n.owner,node=node})
@@ -476,13 +606,17 @@ local function stabilize(s,node,n)
 end
 local function economy(s)
  for _,node in ipairs(sorted(s.nodes)) do local n=s.nodes[node]
-  if n.state=="stable" then
+  if n.state=="stable" and not L.offline(s,node) then
    local f=s.factions[n.owner];local p=R.nodes[node]
    local earned=math.min(p.income+n.levels.economy,math.max(0,800-f.cash));local stocked=math.min(1,math.max(0,600-f.supply))
    f.cash=f.cash+earned;f.supply=f.supply+stocked;n.stock=math.min(T.capacity(n),n.stock+1+n.levels.depot)
    n.income_total=(n.income_total or 0)+earned
   elseif n.state=="stabilizing" then
-   if M.conflict(s,node) then n.stable_at=n.stable_at+6 elseif s.hour>=n.stable_at then stabilize(s,node,n) end
+   local holder=s.factions[n.holder]
+   if M.conflict(s,node) then n.stable_at=n.stable_at+6
+   elseif s.hour>=n.stable_at and holder.supply>=4 and M.free(s,n.holder)>0 then
+    holder.supply=holder.supply-4;n.stock=4;stabilize(s,node,n)
+   end
   end
  end
 end
@@ -492,6 +626,7 @@ local function daily(s)
   if f.state=="dispersed" and s.recovery and s.hour>=f.reform_at then
    f.state="reforming";f.ready_at=s.hour+72;f.morale=.52;event(s,"reforming",{faction=id})
   end
+  N.daily(s,M,id)
   if f.state=="reforming" and s.recovery then
    -- Explicit new abstract cells/contract income, not old territory and not free instant army.
    f.cash=math.min(170,f.cash+17);f.supply=math.min(125,f.supply+14)
@@ -499,7 +634,7 @@ local function daily(s)
   elseif f.state=="active" or f.state=="returning" then
    pay(f,math.ceil(f.units*.19),math.ceil(f.units*.12)+M.owned(s,id,false))
    local count=M.owned(s,id,false)
-   local capacity=math.ceil(l.units*.35+count*12)
+   local capacity=s.networks[id] and l.units or math.ceil(l.units*.35+count*12)
    if f.cash>=35 and f.supply>=20 and f.units+2<=capacity then pay(f,16,10);f.units=f.units+2;event(s,"recruit",{faction=id,units=2}) end
    f.morale=clamp(f.morale+(f.cash>20 and .008 or -.012),.4,1)
    if f.crisis and not f.headquarters then
@@ -596,10 +731,10 @@ local function decide(s)
   if (f.state=="active" or reform) and not attacking(s,a) and s.hour>=f.cooldown and M.free(s,a)>0 then
    local best,bestScore
    if reform then
-    if s.hour>=f.ready_at and f.units>=16 and f.cash>=38 and f.supply>=30 then
+    if not s.networks[a] and s.hour>=f.ready_at and f.units>=16 and f.cash>=38 and f.supply>=30 then
      for _,node in ipairs(sorted(s.nodes)) do
       local n=s.nodes[node]
-      if not n.owner and not M.conflict(s,node) then
+      if not n.owner and not n.protected and not N.at(s,node) and not M.conflict(s,node) then
        local v=R.nodes[node].income+(not s.ownership_history[node][a] and 100 or 0)
        if not bestScore or v>bestScore then best,bestScore=node,v end
       end
@@ -640,35 +775,40 @@ function M.player_mobile(s,node,task,units,confirm)
  if confirm~=true or not fid or not C.authority(s,4,fid) then return nil,"commander confirmation required"end
  return G.dispatch(s,M,fid,node,task,units)
 end
+M.player_recall=G.recall
 function M.set_mobile_ai(s,enabled)
  if type(enabled)~="boolean" then return nil,"invalid flag"end;s.mobile.enabled=enabled;return true
 end
 function M.accept_mission(s,id)return Q.accept(s,id,M)end
+M.observe_assignment=C.observe
 function M.observe_mission(s,id,kind)return Q.observe(s,id,kind,M)end
 function M.withdraw_mission(s,id)return Q.withdraw(s,id,M)end
 function M.step(s,n)
  n=n or 1;assert(finite(n) and n>=0 and n<=120 and n%1==0,"step range")
  for _=1,n do
-  s.hour=s.hour+6;L.tick(s);economy(s);T.tick(s)
+  if s.front then Front.end_scene(s,"returned to strategy") end
+  s.hour=s.hour+6;M.fleet.tick(s);L.tick(s,M);economy(s);T.tick(s)
+  if s.corporate then M.corporate.step(s.corporate,s.ai,M.convoys.income(s));M.convoys.settle(s,M) end
   for _,id in ipairs(sorted(s.active)) do if s.active[id] then resolve(s,s.active[id]) end end
-  G.tick(s);if s.hour%24==6 then G.auto(s,M)end
-  if s.hour%24==0 then daily(s);if s.ai then diplomatic_ai(s);L.auto(s,ids);T.auto(s,ids,M) end end
+  G.tick(s);M.supply.tick(s,M);if s.hour%24==6 then G.auto(s,M)end
+  if s.hour%24==0 then daily(s);if s.ai then diplomatic_ai(s);L.auto(s,ids);M.convoys.auto(s,M);T.auto(s,ids,M) end end
   if s.ai and s.hour%(6*2^(3-s.intensity))==0 then decide(s) end
-  for _,id in ipairs(sorted(s.active)) do local o=s.active[id];if o.kind=="skirmish" and M.protection(s,o.attacker,o.defender) then finalize(s,o,"cancelled","protection triggered") end end
-  F.reconcile(s);Q.tick(s,M);Q.scan(s,M);if #s.events>12000 then local recent={};for i=#s.events-9999,#s.events do recent[#recent+1]=s.events[i]end;s.events=recent end;check(s)
+  for _,id in ipairs(sorted(s.active)) do local o=s.active[id];if not M.operation_allowed(s,o) then finalize(s,o,"cancelled","protection triggered") end end
+  F.reconcile(s);C.tick(s);Q.tick(s,M);Q.scan(s,M);if #s.events>12000 then local recent={};for i=#s.events-9999,#s.events do recent[#recent+1]=s.events[i]end;s.events=recent end;check(s)
  end
  return s
 end
 -- Test-only fixture: never used to change the canonical production start.
 function M.fixture_disperse(s,id,recipient)
  assert(s.hour==0 and s.serial==0 and id~=recipient)
- for node,n in pairs(s.nodes) do if n.owner==id then T.capture(s,node);n.owner=recipient;s.ownership_history[node][recipient]=true end end
+ for node,n in pairs(s.nodes) do if n.owner==id then T.capture(s,node);n.owner=recipient;n.stable_owner=recipient;s.ownership_history[node][recipient]=true end end
  dispersed(s,id);check(s);return s
 end
 function M.fixture_weaken(s,id,recipient)
  assert(s.hour==0 and s.serial==0 and id~=recipient)
  local f=s.factions[id]
- for node,n in pairs(s.nodes) do if n.owner==id and node~=f.headquarters then T.capture(s,node);n.owner=recipient;s.ownership_history[node][recipient]=true end end
+ for node,n in pairs(s.nodes) do if n.owner==id and node~=f.headquarters then T.capture(s,node);n.owner=recipient;n.stable_owner=recipient;s.ownership_history[node][recipient]=true end end
+ s.personnel[id].standby={}
  f.cash=32;f.supply=18;f.units=6;f.morale=.55;check(s);return s
 end
 function M.summary(s)

@@ -1,7 +1,7 @@
 local Diagnostics = require("ngd_cet_diagnostics")
 local Core = require("core")
 
-local release = "0.7.1"
+local release = "0.14.0"
 local probe
 local overlayOpen = false
 
