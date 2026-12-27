@@ -325,7 +325,7 @@ test("data-only persistence deterministic, campaign and tamper rejected",functio
 end)
 test("migration of actual v0.3 snapshot retains operation, career, shipment and new schema",function()
  local f=assert(io.open("tests/fixtures/v03_checkpoint.dat","rb"));local data=f:read("*a");f:close()
- local s,m=P.decode(M,data,"legacy_demo");assert(s and m.migrated and m.from_version==3 and s.version==6)
+ local s,m=P.decode(M,data,"legacy_demo");assert(s and m.migrated and m.from_version==3 and s.version==M.VERSION)
  assert(s.player.member=="TC" and s.player.rank==1 and s.active["op000001"] and s.logistics.in_transit.ship1 and s.nodes.TC01.levels.fort==0)
  advance(s,8);assert(M.validate(s) and s.logistics.receipts.ship1 and s.completed["op000001"])
 end)

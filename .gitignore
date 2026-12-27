@@ -1,0 +1,5 @@
+.local/
+dist/
+__pycache__/
+tests/.ngd-test-*/
+tests/ngd_lab_*.dat*
