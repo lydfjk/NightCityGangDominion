@@ -1,0 +1,7 @@
+build/NightCityGangDominion-0.14.0-cet.zip  SHA-256 9974d97dbb0857442cfde8c9c0c11cae960fb922f963189e47441eaef7b7c434
+Verified 37 mod-owned files
+build/NightCityGangDominionPilot-0.9.0.zip 7e0a12eaa31491c7726fcff63c06b812f345b52b2de69353096e6e48e2ab2f7a
+NightCityGangDominion-0.14.0-cet.zip 38 None init: ['NightCityGangDominion/init.lua']
+{'format': 1, 'mod': 'NightCityGangDominion', 'version': '0.14.0', 'mode': 'read-only', 'game': '2.51', 'cet': '1.39.2'}
+NightCityGangDominionPilot-0.9.0.zip 9 None init: ['NightCityGangDominionPilot/init.lua']
+{'format': 1, 'mod': 'NightCityGangDominionPilot', 'version': '0.9.0', 'mode': 'manual-field-test', 'npc_cap': 2}

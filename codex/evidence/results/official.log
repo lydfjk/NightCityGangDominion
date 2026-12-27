@@ -1,0 +1,487 @@
+Lua 5.4 via tests/run_linux.py
+=== tests/test.lua ===
+TEST fixed 11 factions / 50 synthetic areas / 55 relations, not canon ... PASS
+TEST AI protection: weak factions, last holdings and bastions ... PASS
+TEST bounded clash, ownership and permanent force preserved ... PASS
+TEST protect defender becoming weak during clash ... PASS
+TEST explicit membership and V confirmation, escalation of existing clash ... PASS
+TEST formal diplomatic agreements and cancellation ... PASS
+TEST contract exact target and last holding explicit second confirmation ... PASS
+TEST new unassigned foothold, stabilization income and no replay payout ... PASS
+TEST recovery after synthetic collapse uses unassigned land only ... PASS
+TEST recovery must wait if all unassigned areas occupied ... PASS
+TEST central depot / delayed delivery / conservation / invalid freight ... PASS
+TEST freight loss when target changes owner while en route ... PASS
+TEST trade cannot bypass treaties and conserves stock and treasury ... PASS
+TEST 11 unique entry themes, tasks cannot be replayed or join twice ... PASS
+TEST six ranks, failed leadership and trust progression, separate funds ... PASS
+TEST challenge path, leaving records old rank and lowers reputation ... PASS
+TEST leader owns key diplomacy, AI cannot choose offensive stance ... PASS
+TEST commander commands linked operation only; three serious defeats remove leader ... PASS
+TEST elite logical records, phase difficulty, no NPC/AV spawn ... 
+THREAT early=194.81 weakened=24.95 phase4=329.22
+PASS
+TEST coalition against shared pressure, no automatic formal war ... PASS
+TEST RAM deterministic restore: active operation, freight, rank, RNG ... PASS
+TEST 365-day autonomy on three seeds and three intensities (30/90/365 checkpoints) ... 
+SOAK seed=71 intensity=1 day=30 ops=25 clashes=24 cancelled=0 diplomacy=0 coalitions=0 shipments=114 dispatched=1320 delivered=1168 spoiled=109 capture=0 dispersed=0 active=11 missions=425 upgrades=12 incidents=243 garrison_orders=23
+
+SOAK seed=71 intensity=1 day=90 ops=70 clashes=69 cancelled=0 diplomacy=5 coalitions=0 shipments=400 dispatched=3707 delivered=3230 spoiled=387 capture=0 dispersed=0 active=11 missions=1227 upgrades=12 incidents=709 garrison_orders=24
+
+SOAK seed=71 intensity=1 day=365 ops=470 clashes=470 cancelled=0 diplomacy=96 coalitions=0 shipments=1520 dispatched=12994 delivered=11264 spoiled=1496 capture=0 dispersed=0 active=11 missions=5684 upgrades=12 incidents=3229 garrison_orders=30
+
+SOAK seed=911 intensity=2 day=30 ops=29 clashes=27 cancelled=0 diplomacy=0 coalitions=0 shipments=111 dispatched=1295 delivered=1146 spoiled=105 capture=0 dispersed=0 active=11 missions=429 upgrades=12 incidents=246 garrison_orders=23
+
+SOAK seed=911 intensity=2 day=90 ops=113 clashes=111 cancelled=0 diplomacy=0 coalitions=0 shipments=358 dispatched=3349 delivered=2936 spoiled=352 capture=0 dispersed=0 active=11 missions=1354 upgrades=12 incidents=766 garrison_orders=25
+
+SOAK seed=911 intensity=2 day=365 ops=577 clashes=575 cancelled=0 diplomacy=21 coalitions=0 shipments=1409 dispatched=12088 delivered=10539 spoiled=1398 capture=0 dispersed=0 active=11 missions=5917 upgrades=12 incidents=3330 garrison_orders=29
+
+SOAK seed=2027 intensity=3 day=30 ops=48 clashes=45 cancelled=0 diplomacy=0 coalitions=0 shipments=100 dispatched=1187 delivered=1049 spoiled=94 capture=0 dispersed=0 active=11 missions=465 upgrades=11 incidents=267 garrison_orders=26
+
+SOAK seed=2027 intensity=3 day=90 ops=168 clashes=165 cancelled=0 diplomacy=5 coalitions=0 shipments=305 dispatched=2901 delivered=2548 spoiled=300 capture=0 dispersed=0 active=11 missions=1466 upgrades=11 incidents=833 garrison_orders=28
+
+SOAK seed=2027 intensity=3 day=365 ops=858 clashes=854 cancelled=0 diplomacy=156 coalitions=0 shipments=1139 dispatched=9831 delivered=8527 spoiled=1134 capture=0 dispersed=0 active=11 missions=6522 upgrades=11 incidents=3659 garrison_orders=31
+PASS
+TEST same-seed paired intensity at 90 days ... 
+PAIRED seed=71 intensity=1 days=90 ops=70
+
+PAIRED seed=71 intensity=2 days=90 ops=139
+
+PAIRED seed=71 intensity=3 days=90 ops=153
+PASS
+TEST member can supply own reforming faction and resume after revival ... PASS
+TEST independent contract can be withdrawn, rival switch has reputation consequences ... PASS
+TEST player-caused collapse with continuing AI recovery over 180 days ... 
+INTERVENTION days=180 capture=2 dispersed=1 revived=1 ops=247
+PASS
+TEST rank gated development, paid before construction, completion and capacity ... PASS
+TEST garrison consumes mobile capacity, moves into combat and returns exactly once ... PASS
+TEST construction pauses under conflict, cancels on ownership change ... PASS
+TEST dynamic escort links actual shipment and one-time funded payout ... PASS
+TEST escort absent or target lost yields no reward ... PASS
+TEST defense mission linked to concrete clash, no territorial change ... PASS
+TEST mission cancellation releases escrow, wrong affiliation denied ... PASS
+TEST context diplomacy and reconnaissance never grant capture or formal war ... PASS
+TEST command assignment requires new paid-free garrison assignment and real rank ... PASS
+TEST incidents from world conditions, suspected betrayal cannot create war ... PASS
+TEST offer expiry terminal, unobserved assignment no reward ... PASS
+TEST data-only persistence deterministic, campaign and tamper rejected ... PASS
+TEST migration of actual v0.3 snapshot retains operation, career, shipment and new schema ... PASS
+TEST two-slot save, recovery after corrupt newest, no silent overwrite if both damaged ... PASS
+TEST neutral 50-slot canonical audit fails closed; unknown does not mean free ... PASS
+TEST 90-day contract campaign with repeated serialized reloads and balanced escrow ... 
+CONTRACT_STRESS days=90 success=89 paid=2375 reloads=12 offered=1266 capture=0 dispersed=0
+PASS
+TEST mock CET initialization and overlay (no game API calls) ... [NGD LAB schema 10] ready - no game modifications
+PASS
+TOTAL 43 PASS
+=== tests/test_assignments.lua ===
+PASS all 11 entries, repeatable duties, six ranks and both leadership paths
+PASS decline, failure, refund, deadline and one-time reputation
+PASS voluntary escalation changes reputation only once across reload
+PASS mock overlay contact, review, projection, task and handoff
+TOTAL ASSIGNMENTS 4 PASS
+=== tests/test_b2.lua ===
+PASS 27 offline references, exact runtime fields and gated roles across all factions
+PASS mixed pairs with exact per-slot records, paid staged reinforcements and no double dispatch
+PASS both confirmed losses require live evidence, not a disappearing or downed actor
+PASS member survives first casualty, no death from streaming loss or transient flag
+PASS movement timeout, blocked navigation, controller refusal and changed owner fail closed
+PASS bad identity, frame replay, wrong record, stale coordinates and nonfatal defeat
+PASS contact withdrawal is navigation gated, once per actor and needs displacement
+PASS all candidate pairs execute both movements in fixture and reset between sessions
+PASS small paid final teams prioritize elite, retain legacy costs and guard uniqueness
+PASS paired flank and covering shooter execute with no special stat bonuses
+PASS one covered shooter takes a visible crossing, no handoff through a blind interval
+[NGD Pilot] 0.9.0 manual mode, observers registered=true
+[NGD Pilot] Ready for site verification
+[NGD Pilot] marked | move 6-15 m away on the same open surface
+[NGD Pilot] marked | VISIBLE inspection only - verify clear ground
+[NGD Pilot] pending | one slot reserved
+[NGD Pilot] create returned ID 91 for NGD_B1_1_1_1
+[NGD Pilot] active | alive | attitude neutral
+[NGD Pilot] closing | identified
+[NGD Pilot] closing | awaiting disappearance
+[NGD Pilot] idle | absence confirmed twice
+[NGD Pilot] Recon 1 | identified | intel +1 | cleared=1
+[NGD Pilot] Ready for site verification
+[NGD Pilot] marked | move 6-15 m away on the same open surface
+[NGD Pilot] marked | VISIBLE inspection only - verify clear ground
+[NGD Pilot] marked | move 6-15 m away on the same open surface
+[NGD Pilot] marked | VISIBLE inspection only - verify clear ground
+[NGD Pilot] pending | one slot reserved
+[NGD Pilot] create returned ID 92 for NGD_B1_1_2_1
+[NGD Pilot] pending | one slot reserved
+[NGD Pilot] create returned ID 93 for NGD_B1_1_1_2
+[NGD Pilot] active | alive | attitude neutral
+[NGD Pilot] active | alive | attitude neutral
+[NGD Pilot] closing | identified
+[NGD Pilot] closing | awaiting disappearance
+[NGD Pilot] closing | identified
+[NGD Pilot] closing | awaiting disappearance
+[NGD Pilot] idle | absence confirmed twice
+[NGD Pilot] idle | absence confirmed twice
+[NGD Pilot] Recon 2 | identified | intel +2 | cleared=2
+[NGD Pilot] marked | move 6-15 m away on the same open surface
+[NGD Pilot] marked | VISIBLE inspection only - verify clear ground
+[NGD Pilot] B2 Check both spawn and 4 m ahead for each lane
+[NGD Pilot] pending | one slot reserved
+[NGD Pilot] create returned ID 94 for NGD_B1_1_3_1
+[NGD Pilot] B2 B2_1 wave 1 | assembling
+[NGD Pilot] active | alive | attitude neutral
+[NGD Pilot] B2 B2_1 move sent to 94
+[NGD Pilot] B2 B2_1 arrived 94
+[NGD Pilot] B2 complete drill
+[NGD Pilot] closing | complete drill
+[NGD Pilot] closing | awaiting disappearance
+[NGD Pilot] idle | absence confirmed twice
+[NGD Pilot] B2 B2_1 complete drill | arrived 1/1 | combat false | dead 0 | cleared 1
+[NGD Pilot] marked | move 6-15 m away on the same open surface
+[NGD Pilot] marked | VISIBLE inspection only - verify clear ground
+[NGD Pilot] marked | move 6-15 m away on the same open surface
+[NGD Pilot] marked | VISIBLE inspection only - verify clear ground
+[NGD Pilot] B2 Check both spawn and 4 m ahead for each lane
+[NGD Pilot] pending | one slot reserved
+[NGD Pilot] create returned ID 95 for NGD_B1_1_4_1
+[NGD Pilot] pending | one slot reserved
+[NGD Pilot] create returned ID 96 for NGD_B1_1_2_2
+[NGD Pilot] B2 B2_2 wave 2 | assembling
+[NGD Pilot] active | alive | attitude neutral
+[NGD Pilot] active | alive | attitude neutral
+[NGD Pilot] B2 fast travel
+[NGD Pilot] closing | fast travel
+[NGD Pilot] closing | awaiting disappearance
+[NGD Pilot] closing | fast travel
+[NGD Pilot] closing | awaiting disappearance
+[NGD Pilot] idle | absence confirmed twice
+[NGD Pilot] idle | absence confirmed twice
+[NGD Pilot] B2 B2_2 fast travel | arrived 0/0 | combat false | dead 0 | cleared 2
+PASS CET panel drives B1 to B2, no auto deployment and clean interruption on travel
+TOTAL B2 12 PASS
+=== tests/test_b3.lua ===
+PASS schema 9 migration with active skirmish, both sides, replay prevention
+PASS hostile district scrutiny to autonomous attack, survival, cooldown and cleanup
+PASS Scavengers outside their own territory, pursuit, voluntary escalation only once
+PASS street demand exact amount or refusal, no twelfth faction and no replay
+PASS context loss and changed diplomacy clear both teams without converting a clash
+PASS two AI squads resolve a street battle, optional intervention has no strategic authority
+PASS Relay Nine requires the correct faction, headquarters, confirmation and real steps in order
+PASS unattended named assault never wins by timers, stalled relief stops on failure
+RELAY9 turns=27 hp=70 peak=6 waves=4 reserve=1
+PASS all eight interactions through playable menu, reinforcements, save and one-time control
+RELAY_SOLO prepared=false status=lost turns=19 hp=0
+RELAY_SOLO prepared=true status=won turns=36 hp=21
+PASS prepared solo can prevail, same direct approach to intact headquarters fails
+PASS silent route, field interruption and return preserve the same objective and wounds
+PASS waiting allows two additional paid waves and zero free phase progress
+PASS implant evasive burst changes a rush outcome, needs sight and cannot repeat
+PASS command guard protects the exposed specialist and one remaining elite interrupts healing
+PASS runtime director preserves one active battle, aborts on pause and stale session
+B3_STREET encounters=360 variants=9
+PASS all street branches at three difficulties, no territory drift or orphan leases
+TOTAL B3 16 PASS
+=== tests/test_b4.lua ===
+PASS schema 10 mid-raid migration keeps the alarm, actions and phase
+PASS separate sites, confirmations, and rank requirement on a field request
+PASS order pays for one transport and the exact wave, never duplicates the reservation
+PASS concurrent air and road delivery survive reload and fight only after disembarking
+PASS a landed reservist has one permanent casualty even across a checkpoint
+PASS air interference delays a specific flight once and consumes the hack cooldown
+PASS diversion keeps the passengers and price, no double charge or arrival
+PASS stale source, unsafe landing, interruption and voluntary retreat release all pending seats
+PASS the same mission uses a road or walks in when flight checks are missing
+PASS insufficient funds, exhausted slots and a revoked command do not advance the turn
+PASS tampered timing, vehicle, cost, seats and binding rejected on restore
+PASS high level guard absorbs one shot for a wounded elite, then must recover
+B4_HQ mode=participate quiet=false status=lost turns=31 hp=0
+B4_HQ mode=squad quiet=false status=won turns=34 hp=20
+B4_HQ mode=participate quiet=true status=won turns=34 hp=1
+B4_HQ mode=squad quiet=true status=won turns=37 hp=44
+B4_BALANCE runs=48 won=29 solo_intact=0 solo_weak=10 allied=8/6/5 ground=55 air=12 foot=13
+PASS matched assaults test all phases, paid transport, player choices and weak garrisons
+TOTAL B4 13 PASS
+=== tests/test_cet.lua ===
+PASS main menu can be probed without using player state or the clock
+PASS native readings distinguish false, unavailable and positive observations
+PASS sampling is bounded, stoppable and quarantined from simulation and persistence
+[NGD 0.14.0] core=14 factions=11 mode=read-only
+[NGD 0.14.0] CET=1.39.2 Lua=Lua 5.4 init
+[NGD 0.14.0] pregame=false player=true attached=? alive=? loading=true menu=? pause_signal=? tier=? clock_available=false gate=loading
+[NGD 0.14.0] overlay open
+[NGD 0.14.0] shutdown samples=1
+PASS CET entry point wires init, update, overlay, loading and shutdown
+TOTAL CET 4 PASS
+=== tests/test_convoys.lua ===
+PASS schema 11 with accepted contract and optional companies survives migration
+PASS escrow requires the third checkpoint and actual delivery, once
+PASS a full warehouse voids payment even after a clean escort
+PASS no fake result, no second entry, no synthetic proof after withdrawal
+PASS guard rails, cap and two crews plus one truck, streaming cleanup
+PASS unloading requires membership and conserves actual seized supply
+PASS the truck can escape with no guards, killing is not seizure
+PASS disabled truck, repairs, smoke and a breached escort change delivery
+PASS mobile escort spends supply, returns and loses one real fighter exactly once
+PASS recall removes protection and uses travel time, no free reassignment
+PASS no road for a local depot or a bastion, no attacking a pact partner
+PASS elite guard sacrifices fire to protect the latch, more turns than an ordinary van
+PASS corporate income held for four ticks, heat against operator only, no double credit
+PASS company protection pays a single crate, independent post has no gang ownership
+PASS sabotage and changing a contract cancel an open consignment
+PASS corporate post evidence and route capabilities are independent
+PASS board choices are detached and a terminal decision remains legal
+PASS same raid roll, paid AI escort vs unguarded, weak and truce protection
+PASS road losses and handoffs remain stable across interrupted saves
+PASS observed rush pair splits pressure and burst, with one order per elite
+PASS multi-leg supply follows the graph and rejects the previous road
+PASS equal empty depots rotate, active operations keep priority
+PASS corporate squads never deploy for free or on partial reservation
+PASS invalid locker and changing a resolved haul are rejected
+ROAD_SOAK days=365 eligible=979 guarded=328 repelled=17 raided=27 seized=66 dispatched=9949 corporate=53
+PASS full year of optional corporate and gang routes, real accounting and no claims
+TOTAL CONVOYS 25 PASS
+=== tests/test_coordination.lua ===
+PASS executed helper, reload and interference with explicit capabilities
+PAIRED style=cover pairs=660 medium=322 high=454
+PAIRED style=rush pairs=660 medium=342 high=384
+PAIRED style=hack pairs=660 medium=358 high=435
+PAIRED style=relocate pairs=660 medium=229 high=408
+PAIRED style=heal pairs=660 medium=394 high=494
+PAIRED style=engage pairs=660 medium=364 high=480
+PASS paired tactical comparison across six styles
+PASS movement suppresses ordinary fire, specialist reactions execute and cool down
+PASS specialist prices, faction eligibility and single command guard
+TOTAL COORDINATION 4 PASS
+=== tests/test_corporate.lua ===
+PASS corporate optional module, 10 companies, 15 guarded anchors outside gang claims
+PASS corporate mission takeover, unknown state, existing guards and loading interrupt cleanly
+PASS corporate one attack, two paid waves, safe area deferral, evasion, recovery
+PASS corporate sponsored raid, shared cap, objective, new guard, contract expiry
+PASS corporate independent sabotage and erasure, irreversible casualties until a new shift
+PASS corporate attributed patrol hits, escalation, fair ordering and no duplicated requests
+PASS corporate runtime restores orders, drops old actors, and keeps strategic time at a post
+PASS corporate reject corrupt snapshot and stale target
+PASS corporate single slot pursuit, disabled encounters and runtime incident receipt
+CORPORATE_RAIDS total=45 paid_reserves=45
+PASS corporate paid reserves, loss, independent per-site cooldown and squads across the catalog
+PASS corporate 365 autonomous days, no unwanted captures, player contracts or gang drift
+TOTAL CORPORATE 11 PASS
+=== tests/test_corporate_live.lua ===
+PASS corporate live: 10 sites, two-phase dispatch, native hits, cleanup and isolation (simulated)
+=== tests/test_corporate_pilot.lua ===
+PASS corporate field trial at 15 sites, two explicit responses each
+PASS corporate field trial bad record, loss of ownership, partial creation
+PASS corporate trial clock, discontinuities and reset
+[NGD Corporations] manual trial observers=true
+[NGD Corporations] marked | move 6-15 m away on the same open surface
+[NGD Corporations] marked | VISIBLE inspection only - verify clear ground
+[NGD Corporations] pending | one slot reserved
+[NGD Corporations] create returned ID 91 for NGD_B1_1_corp_1_1
+[NGD Corporations] active | alive | attitude neutral
+[NGD Corporations] player hit AR / park heat=1
+[NGD Corporations] closing | Остановлено
+[NGD Corporations] closing | awaiting disappearance
+[NGD Corporations] idle | absence confirmed twice
+[NGD Corporations] manual trial clock 6
+[NGD Corporations] manual trial clock 12
+[NGD Corporations] marked | move 6-15 m away on the same open surface
+[NGD Corporations] marked | VISIBLE inspection only - verify clear ground
+[NGD Corporations] marked | move 6-15 m away on the same open surface
+[NGD Corporations] marked | VISIBLE inspection only - verify clear ground
+[NGD Corporations] pending | one slot reserved
+[NGD Corporations] create returned ID 92 for NGD_B1_1_corp_2_1
+[NGD Corporations] pending | one slot reserved
+[NGD Corporations] create returned ID 93 for NGD_B1_1_corp_1_2
+[NGD Corporations] active | alive | attitude neutral
+[NGD Corporations] active | alive | attitude neutral
+[NGD Corporations] closing | Перемещение
+[NGD Corporations] closing | awaiting disappearance
+[NGD Corporations] closing | Перемещение
+[NGD Corporations] closing | awaiting disappearance
+PASS corporate pilot entry, player hit observer, scoped hostility and travel
+TOTAL CORPORATE PILOT 4 PASS
+=== tests/test_depots.lua ===
+PASS depots v13 active freight migrated without adding orders or a second truck
+PASS depots calendar exists before observation, intel detached and scoped to one order
+PASS depots unobserved loads dispatch independently, failed scans give no unlock
+PASS depots three distinct watch paths and both patrol directions are completable for every operator
+PASS depots quest, mismatched identity, cap and stale commands fail before charging
+PASS depots diplomacy bars own depot and protected enemy raids
+PASS depots withdrawal and forged outcomes never grant cargo or destroy stock
+PASS depots direct assault, one personal casualty, alarm, staged exit and single settlement
+PASS depots emergency lock uses an elite turn, cannot see through smoke, override consumes hack
+PASS depots wreck stops income and routes, repair is funded, guarded and credited only on delivery
+PASS depots the relief convoy can be intercepted, no automatic chain of free replacements
+PASS depots intercepted timetable and district convoys both produce a real replacement
+PASS depots command authorization, busy fleet retry and no repeated mobilization
+PASS depots disabled AI cannot order its own relief, outage and response expire
+PASS depots losing the fight leaves the scheduled cargo intact and guard costs paid
+PASS depots a corporate story transition aborts a raid even if the new phase is also playable
+PASS depots company alarm and real post income, no gang treasury or territorial change
+PASS depots company cargo is never duplicated when reserves are full
+PASS depots tagged company delivery captured, replacement cancelled on operator change
+PASS depots existing corporate terminal sabotage also triggers repair and a replacement
+PASS depots elite reserve rotates to an exposed exit after a casualty even in smoke
+PASS depots one covering volley plus one implant rotation, cooldown, suppression and hidden-target checks
+PASS depots invalid calendar and forged recovery bindings cannot be loaded
+DEPOT_SOAK	90	199	450	8	8
+PASS depots long automatic campaign, finite history, stable save and continued departures
+PASS depots race between the relief truck and V's attack on the Aerie
+DEPOT_MATRIX	1	false	20	1071	180	0	0
+DEPOT_MATRIX	1	true	20	2000	120	0	0
+DEPOT_MATRIX	2	false	20	1022	191	25	0
+DEPOT_MATRIX	2	true	20	1965	120	0	0
+DEPOT_MATRIX	3	false	20	965	203	8	0
+DEPOT_MATRIX	3	true	20	1965	120	0	0
+PASS depots 120 paired warehouse scenes with the same inputs, ammunition and health
+TOTAL DEPOTS 26 PASS
+=== tests/test_fleet.lua ===
+PASS schema 12 both transport clocks restored, no duplicate vehicle
+PASS commissioned bypass extends ETA and mobile commitment exactly once
+PASS road event authenticated and consumed once, closes both directions
+PASS blocked second leg never teleports or loops and repairs are funded
+PASS free route cannot be taken through quest areas or back into the headquarters
+PASS commander's hold blocks freight without charging cash or mission escrow
+PASS vehicle order debits the right treasury once and survives reload
+PASS an escort can request an alternate path, the contract survives the delay
+PASS automatic dispatcher prefers a safe bypass when patrols are unavailable
+PASS three shipments can deny a vehicle but cannot prevent a foot reinforcement
+PASS paid bypass of a corporate route uses its own pool and only four income ticks
+PASS operator change consumes the old vehicle turnaround, never the new operator's
+PASS intercepted cargo alters both bastions before entry, guard still deploys
+PASS critical fuel loss grounds AV and suppresses the secondary elite package
+PASS resupply removes only delivered shortages, never from local production
+PASS autonomous actors cannot raid inbound headquarters freight
+PASS a single prepared elite reacts only to a verified open interaction
+TOTAL FLEET 17 PASS
+=== tests/test_network.lua ===
+PASS camp contract, relocation, rank, diplomacy and aborted trade
+PASS delayed squad recall without duplicated delivery or refund
+PASS 365 days, six mobile headquarters, zero captures or collapses
+TOTAL NETWORK 3 PASS
+=== tests/test_operations.lua ===
+PASS two field objectives, simultaneous projections, exit, return, stabilization and one payout
+PASS withdrawn authority cannot be recycled by rejoining or by saving
+PASS solo, commander and delegation rights, withdrawal and one attempt
+PASS v7 active operation migrates without reallocating or recreating the war
+BASTION seconds=88/49 defenders=15/10 resistance=1751.77/169.21
+PASS same remote headquarters, supported and isolated, with paid escalating waves
+PASS no money means no wave, solo has no friendly reinforcements, supplied retry survives reload
+PASS mobile command raid requires specific consent, disbands without capture and reforms on a vacant site
+PASS solo empty zone needs no phantom NPC, counterattack blocks stable income
+INTERACTIVE days=180 saves=10 incidents=22 launches=639 captures=1 dispersed=1 mobile_revived=1
+PASS 180 days: field career, funded command, camp loss and revival, diplomacy, changing map and saves
+PASS arrival stream exceeds the initial roster without exceeding one active slot
+PASS runtime preserves owned combat, releases on exit and rejects a different session
+PASS permanent garrison casualties survive reload, reject duplicates and return only survivors
+PASS observed wave loss has a unique ID and never consumes permanent personnel
+PASS owned combat report stops concurrent abstract attrition and rejects changed session
+PASS schema 8 mid-battle migration gives real allocations identities once
+PASS two confirmed deaths in one frame, no replay or immunity for unprojected troops
+PASS survivors carry service into later battles and a cancellation never grants a veteran tour
+PASS B2 observed formation to combat, correct identities on permanent and paid losses across save
+TOTAL OPERATIONS 18 PASS
+=== tests/test_pilot.lua ===
+PASS one manually requested actor, life state and delayed disappearance
+PASS ambiguous creation or changed ownership quarantines the slot
+PASS scene, hostile attitude, record, time, travel and session gates
+[NGD Pilot] 0.9.0 manual mode, observers registered=true
+PASS idle entry point has no automatic NPC creation
+PASS fresh wrappers, changed 64-bit identity and second ground check
+PASS visible manual inspection needs distinct confirmation and stable preview
+PASS two independent IDs, cleanup barrier, confirmed death and no duplicate reward
+PASS moving out of range or frame resets tracking and stale reports do not pay
+TOTAL PILOT 8 PASS
+=== tests/test_v05.lua ===
+TEST personal hostility, gang rivalry, alliance/pact/truce and membership ... PASS
+TEST attention rises only in hostile verified synthetic territory; leaving or unverified resets ... PASS
+TEST Scav implant-value sensitivity, ordinary crime independent, Scav pact/own immunity ... PASS
+TEST protected, menu, native encounter, unknown, prologue, dead and no global setting exceptions ... PASS
+TEST one encounter, budget cap and idempotent resolution with mock cleanup ... PASS
+TEST request timeout, explicit reject, spawn gate, owned combat and context cancellation ... PASS
+TEST active timeout and setting off returns cleanup token ... PASS
+TEST personal threat RNG separate, replay stable; no resource/control/diplomacy side effects ... PASS
+TEST ambient criminals never become a strategic faction; dispersed Scav remnants not revived by attacks ... PASS
+TEST long stress: 30 seeds x 24 active hours; hostility vs independent; intensity; bounded logs and cooldown ... 
+THREAT_STRESS seeds=30 active_hours=1440 hostile_patrol=6969 scav=2521 crime=1673 independent_patrol=0 scav=2915 crime=2047 level_totals=2651/3736/4776
+PASS
+TEST runtime explicit verified identity, no prologue advancement, bounded gameplay clock ... PASS
+TEST runtime identity changes and no mixing saves, provider errors fail closed ... PASS
+TEST runtime protected state cancels transient and rejects live provider; read-only probe unknown ... PASS
+TEST old real v0.4 checkpoint migration and continued simulation ... PASS
+TEST 90 synthetic days with interleaved personal encounters and identical strategic baseline ... 
+INTEGRATED days=90 active_hours=90 patrol=432 scav=311 crime=249 reloads=6 capture=0 dispersed=0 strategic_equal=true
+PASS
+TEST runtime loading saved pending intent cancels it rather than treating it as spawned ... PASS
+TOTAL V05 16 PASS
+=== tests/test_v06.lua ===
+TEST 11 distinct original tactical styles and elite capability gates by faction/phase ... PASS
+TEST planner denies hidden target data, stale frames and unknown/protected scene without state mutation ... PASS
+TEST one order per live unit, verified affordances, reload, cover and no illegal target ... PASS
+TEST observed cover adaptation, no duplicate reposition duties, cooldown and unverified lane rejection ... PASS
+TEST netrunner interference is bounded, reactive and stronger tactical levels unlock role use ... PASS
+TEST finite observed memory, no engagement of invisible player, deterministic plan replay ... PASS
+TEST raid retreats on severe attrition but defense maintains objective, never restores unit HP ... PASS
+TEST pressure duty nonduplicated; ally protection targets a verified vulnerable teammate ... PASS
+TEST field budget shared by mobile and personal, reserve/cleanup idempotence, no duplicate group ... PASS
+TEST simultaneous three-way field contention: personal, mobile and operation leases ... PASS
+TEST pending personal request rechecks territorial hostility and rejects stale scene ... PASS
+TEST 1200 malformed tactical observation frames fail closed and preserve memory ... PASS
+TEST operation leases require genuine wave, allocation, gate and one projection per wave ... PASS
+TEST phase-appropriate bastion elite and air candidate requires explicit field verification ... PASS
+TEST mobile dispatch reserves existing units, no enemy raids, return cleans lease and staff ... PASS
+TEST commander authority gates mobile group command and unassigned mobile recon cannot capture ... PASS
+TEST dispersal cleans mobile groups; no capital, no revival through patrol ... PASS
+TEST street robbery demand, refusal/flight, exact personal-only payment, no repeat debit ... PASS
+TEST pursuit follows observation only, expires on lost contact and maximum duration ... PASS
+TEST warning can be disengaged, hostile patrol cannot pursue past territory boundary, protected scene cancels ... PASS
+TEST 11 unique original dialogue hooks and affiliation/command/recovery branches without automatic career change ... PASS
+TEST schema 5 migration from actual v0.5 active encounter; preserves campaign and unspawnable state ... PASS
+TEST field and mobile RAM replay serialization, invalid fabricated lease rejected ... PASS
+TEST runtime tactical frames allow only owned verified context; stale session clears logical budget ... PASS
+TEST separate tactical difficulty benchmark; levels alter reaction/coordination not stats ... 
+AI_LEVEL level=1 battles=1980 wins=907 damage=0.83915 squad_hp=0.91604
+
+AI_LEVEL level=2 battles=1980 wins=1059 damage=0.86672 squad_hp=1.03917
+
+AI_LEVEL level=3 battles=1980 wins=1429 damage=0.92905 squad_hp=1.58882
+PASS
+TEST long held-out paired abstract combat benchmark across all 11 factions and six player behaviors ... 
+AI_PAIR behavior=cover pairs=660 base_wins=223 coord_wins=456 base_damage=0.75777 coord_damage=0.91660 base_squad_hp=0.66605 coord_squad_hp=1.52549 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=rush pairs=660 base_wins=331 coord_wins=385 base_damage=0.83178 coord_damage=0.87131 base_squad_hp=1.09705 coord_squad_hp=1.24780 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=hack pairs=660 base_wins=346 coord_wins=433 base_damage=0.83988 coord_damage=0.89859 base_squad_hp=1.15747 coord_squad_hp=1.47645 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=relocate pairs=660 base_wins=185 coord_wins=401 base_damage=0.74478 coord_damage=0.89628 base_squad_hp=0.60241 coord_squad_hp=1.33365 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=heal pairs=660 base_wins=370 coord_wins=493 base_damage=0.84798 coord_damage=0.93852 base_squad_hp=1.25934 coord_squad_hp=1.87628 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=engage pairs=660 base_wins=344 coord_wins=483 base_damage=0.83331 coord_damage=0.92325 base_squad_hp=1.13559 coord_squad_hp=1.84782 base_timeout=0 coord_timeout=0
+AI_TOTAL pairs=3960 battles=7920 base_wins=1799 coord_wins=2651 base_damage=0.80925 coord_damage=0.90742 base_squad_hp=0.98632 coord_squad_hp=1.55125 base_timeout=0 coord_timeout=0
+AI_ACTIONS brace=428 burst_move=165 engage=93713 hold=6787 intercept=3992 interfere=254 pressure=33019 regroup=6278 reload=19806 reposition=4408 search=730 support=4085 take_cover=8383 track=22343
+PASS
+TEST 365-day mobile-AI campaign for three seeds, all factions protected; shared synthetic field budget ... 
+MOBILE_SOAK seed=71 days=365 intensity=1 departures=1566 returned=1531 cancelled=31 projections=3171 tactical_orders=8121 peak_npc=10 operations=476 capture=0 dispersed=0 factions=11
+
+MOBILE_SOAK seed=911 days=365 intensity=2 departures=1622 returned=1552 cancelled=66 projections=4146 tactical_orders=10439 peak_npc=10 operations=647 capture=0 dispersed=0 factions=11
+
+MOBILE_SOAK seed=2027 days=365 intensity=3 departures=1631 returned=1541 cancelled=85 projections=4518 tactical_orders=11400 peak_npc=10 operations=893 capture=0 dispersed=0 factions=11
+PASS
+TEST mixed 180-day personal scenarios and mobile operations with 12 checkpoint reloads ... 
+MIXED days=180 active_hours=30 encounters=341 variants=9 tactical_orders=6285 mobile_departures=810 reloads=12 personal_paid=250 capture=0 dispersed=0
+PASS
+TOTAL V06 28 PASS
+=== tests/test_v07.lua ===
+PASS tactical setting persists independently of strategy, threats and active leases
+PASS scheme 6 checkpoint migrates with the previous tactics level and existing projection
+PASS real model reinforcement wave projects with zero permanent force and cannot be replayed
+PASS treasury alone cannot unlock heavy, elite, implanted or air units
+PASS covered teammate gets one observable pressure order at high difficulty
+PASS bastion objectives advance once, require a verified scene and stop waves on capture
+OPEN_GROUND pairs=440 middle_wins=213 high_wins=273
+PASS new paired open-ground trials use unchanged combat stats
+PASS personal projection rechecks the new pact before issuing an order
+PASS outside ownership never qualifies as a free recovery node
+TOTAL V07 9 PASS
+MAP CANDIDATES PASS: 50 distinct research rows, 11 faction references, 0 verified owners/geometries, 0 spawn/recovery permissions
+{'regional_context': 6, 'state_dependent': 16, 'local_control': 11, 'presence': 13, 'contested': 2, 'outside_11': 2}

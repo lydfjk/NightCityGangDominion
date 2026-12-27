@@ -1,0 +1,8 @@
+NO_WITNESS	ML01	3	640
+NO_WITNESS	BG01	3	640
+WITNESS	ML01	2	try	45	turns	23	quiet	true	cut	true	move_first	false	hack	3	screen	5	heal	30
+rush:u01 use:bypass hack:u01 use:isolate rush:u03 use:link hack:u03 use:coolant smoke heal move:center use:cut hack:u01 rush:u04 smoke heal rush:u01 use:key rush:u03 hack:u03 use:antenna rush:u02 use:transfer
+NO_WITNESS	BG01	2	640
+WITNESS	ML01	1	try	22	turns	25	quiet	true	cut	true	move_first	false	hack	2	screen	5	heal	60
+rush:u01 use:bypass hack:u01 use:isolate rush:u03 smoke heal use:link hack:u03 use:coolant rush:u02 smoke heal use:cut hack:u01 rush:u04 rush:u01 use:key rush:u03 use:antenna hack:u02 move:center reload rush:u02 use:transfer
+NO_WITNESS	BG01	1	640

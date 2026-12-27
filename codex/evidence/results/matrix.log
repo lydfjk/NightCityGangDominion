@@ -1,0 +1,50 @@
+GROUP initial 6S attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP initial AL attempts=10 attacker_wins=1 attacker_losses=9 max_phase=4
+GROUP initial AN attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP initial BG attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP initial ML attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP initial MX attempts=10 attacker_wins=5 attacker_losses=5 max_phase=4
+GROUP initial SC attempts=10 attacker_wins=2 attacker_losses=8 max_phase=4
+GROUP initial TC attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP initial VA attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP initial VB attempts=10 attacker_wins=3 attacker_losses=7 max_phase=4
+GROUP initial WR attempts=10 attacker_wins=3 attacker_losses=7 max_phase=4
+MATRIX initial n=110 wins=14 losses=96 cancelled=0 unfinished=0 terminal_phase=95,0,0,15
+GROUP ordinary 6S attempts=50 attacker_wins=25 attacker_losses=25 max_phase=2
+GROUP ordinary AL attempts=20 attacker_wins=16 attacker_losses=4 max_phase=2
+GROUP ordinary AN attempts=10 attacker_wins=3 attacker_losses=7 max_phase=2
+GROUP ordinary BG attempts=50 attacker_wins=20 attacker_losses=30 max_phase=2
+GROUP ordinary ML attempts=40 attacker_wins=20 attacker_losses=20 max_phase=2
+GROUP ordinary MX attempts=0 attacker_wins=0 attacker_losses=0 max_phase=0
+GROUP ordinary SC attempts=20 attacker_wins=12 attacker_losses=8 max_phase=2
+GROUP ordinary TC attempts=60 attacker_wins=30 attacker_losses=30 max_phase=2
+GROUP ordinary VA attempts=60 attacker_wins=25 attacker_losses=35 max_phase=2
+GROUP ordinary VB attempts=20 attacker_wins=14 attacker_losses=6 max_phase=2
+GROUP ordinary WR attempts=30 attacker_wins=27 attacker_losses=3 max_phase=2
+MATRIX ordinary n=360 wins=192 losses=168 cancelled=0 unfinished=0 terminal_phase=147,213,0,0
+GROUP concentrated 6S attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP concentrated AL attempts=10 attacker_wins=1 attacker_losses=9 max_phase=4
+GROUP concentrated AN attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP concentrated BG attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP concentrated ML attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP concentrated MX attempts=10 attacker_wins=5 attacker_losses=5 max_phase=4
+GROUP concentrated SC attempts=10 attacker_wins=0 attacker_losses=10 max_phase=2
+GROUP concentrated TC attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP concentrated VA attempts=10 attacker_wins=0 attacker_losses=10 max_phase=1
+GROUP concentrated VB attempts=10 attacker_wins=4 attacker_losses=6 max_phase=4
+GROUP concentrated WR attempts=10 attacker_wins=1 attacker_losses=9 max_phase=4
+MATRIX concentrated n=110 wins=11 losses=99 cancelled=0 unfinished=0 terminal_phase=95,3,0,12
+GROUP weakened 6S attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+GROUP weakened AL attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+GROUP weakened AN attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+UNFINISHED	weakened	VB	BG	BG01	3	120	720	progress	81.949801432333
+EXTENDED	175	lost	3	175	1050
+GROUP weakened BG attempts=10 attacker_wins=8 attacker_losses=1 max_phase=4
+GROUP weakened ML attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+GROUP weakened MX attempts=10 attacker_wins=8 attacker_losses=2 max_phase=4
+GROUP weakened SC attempts=10 attacker_wins=10 attacker_losses=0 max_phase=4
+GROUP weakened TC attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+GROUP weakened VA attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+GROUP weakened VB attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+GROUP weakened WR attempts=10 attacker_wins=9 attacker_losses=1 max_phase=4
+MATRIX weakened n=110 wins=98 losses=11 cancelled=0 unfinished=1 terminal_phase=5,3,4,98

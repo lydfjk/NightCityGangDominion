@@ -1,0 +1,29 @@
+OWNED	mobile	before	3	after	0	blocked	in_combat	next_frame	false	no field lease
+OWNED	operation	before	2	after	2	blocked	nil	next_frame	true	nil
+OBJECTIVE	attack	hold	defense	hold
+HOLD	start	48	stabilizing	owner	TC	garrison	0	stock	0	can_send	false	can_assign	false
+HOLD	after_48h	96	stable	garrison	0	stock	0	income_delta	0
+HOLD	after_54h	102	stable	income_delta	6
+CONFIRM	allow_extinction string false	started	false	cash_spent	0	relation	peace	eventual_flag	nil	invalid objective
+LAB_CAREER	rank	6	hour	0	personal	180	cash_delta	0
+DIPLOMACY	confirm string false	accepted	true	relation	war	nil
+OLD_OFFER	accepted_after_rejoining	true
+MOBILE_ORIGIN	stable_self_routes	47
+SCAV_VISIBLE	variant	scav_tracking	elapsed	180	transitions	0	result	expired
+RESERVE_ZERO	strategy_wave	1	wave_units	2	field_projection	true	nil
+BOTH_SIDES	op000001	op000001	before	5	other_accepted	false	why	in_combat	after	0
+DOUBLE_HOLD	before	48	stabilizing	stabilizing	units	1	free	1
+DOUBLE_HOLD	after	54	stable	stable	units	1	free	1	garrisons	0	0
+DOUBLE_HOLD	income	4	4
+SCENE	no dialogue/cutscene/apartment facts	true
+SCENE	dialogue	true	false	nil	true
+SCENE	cutscene	true	false	nil	true
+SCENE	apartment	true	false	nil	true
+SCENE	quest_protected	true	false	nil	false
+SCENE	native_encounter	true	false	nil	false
+CHAIN_OFFER	accepted_after_rejoining	false	assignment or funding unavailable
+DIP_CASE	boolean	false	false	peace
+DIP_CASE	number	0	true	war
+DIP_CASE	string	false	true	war
+DIP_CASE	table	{}	true	war
+DIP_CASE	boolean	true	true	war
