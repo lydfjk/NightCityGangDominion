@@ -1,0 +1,65 @@
+-- CET debug-only lab. No Game calls, no map, no NPC spawn, no writes to saves.
+local core=require("core")
+local sim,checkpoint,visible,message
+local function reset()
+ sim=core.new({seed=71});checkpoint=nil;message="New 11-faction / 50-node synthetic lab"
+end
+registerForEvent("onInit",function() reset();print("[NGD LAB 0.6] ready - no game modifications") end)
+registerForEvent("onOverlayOpen",function() visible=true end)
+registerForEvent("onOverlayClose",function() visible=false end)
+registerForEvent("onDraw",function()
+ if not visible or not sim then return end
+ ImGui.Begin("NGD | Prototype LAB 0.6")
+ ImGui.Text("SYNTHETIC LORE-INFORMED DATA - not live world")
+ ImGui.Text("Simulation hours: "..sim.hour)
+ if ImGui.Button("Next 6 hours") then core.step(sim,1) end
+ if ImGui.Button("Next synthetic day") then core.step(sim,4) end
+ if ImGui.Button("Next synthetic week") then core.step(sim,28) end
+ if ImGui.Button("Fresh lab") then reset() end
+ if ImGui.Button("Toggle autonomous strategy AI") then sim.ai=not sim.ai end
+ ImGui.Text("AI: "..tostring(sim.ai).." | Autonomous skirmishes only")
+ ImGui.Text("Career: "..sim.player.rank_name.." | "..(sim.player.member or "Independent").." | Personal funds "..sim.player.personal_cash)
+ ImGui.Text("Field budget: "..core.field.used(sim).."/"..sim.npc_cap.." | Mobile groups: "..sim.mobile.departed.." dispatched")
+ if ImGui.Button("Toggle synthetic mobile patrols") then core.set_mobile_ai(sim,not sim.mobile.enabled);message="Mobile AI "..tostring(sim.mobile.enabled) end
+ ImGui.Text("Shipments: "..sim.logistics.serial.." | Delivered "..sim.logistics.delivered.." | Losses "..sim.logistics.spoiled)
+ if ImGui.Button("New forced recovery fixture (Mox)") then reset();core.fixture_disperse(sim,"MX","TC");message="Synthetic recovery test; no real map changes" end
+ if ImGui.Button("Snapshot in RAM") then checkpoint=core.snapshot(sim);message="RAM checkpoint captured" end
+ if ImGui.Button("Restore RAM checkpoint") then if checkpoint then sim=core.restore(checkpoint);message="RAM checkpoint restored" else message="No checkpoint" end end
+ ImGui.Separator()
+ local h=sim.threats
+ ImGui.Text(string.format("Personal threats (LAB only) | level %d | requests %d | scrutiny %.0f",h.level,h.serial,h.attention))
+ if ImGui.Button("Cycle personal threat level") then core.threats.set_level(sim,(h.level+1)%4) end
+ if ImGui.Button("Simulate 5 min on hostile LAB street") then
+  -- Explicit debug fixture, never infer hostility from real locations.
+  sim.player.profiles.TC.rep=-50
+  local c={free_roam=true,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,in_combat=false,geo_verified=true,lab_geometry=true,node_id="TC02",implant_value=1,street_risk=.8,night=true}
+  for i=1,60 do
+   local e=core.threats.tick(sim,c,5)
+   if e and not e.cleanup then core.threats.ack(sim,e.id,true);core.threats.resolve(sim,e.id,"escaped");message="Synthetic encounter: "..e.kind.." ("..e.units.." mock units)" end
+  end
+ end
+ ImGui.Separator()
+ local active=sim.missions.active and sim.missions.board[sim.missions.active]
+ if active then
+  ImGui.Text("Field assignment (LAB): "..active.kind.." / "..active.faction.." / "..(active.node or active.other or "recovery"))
+  if ImGui.Button("Report synthetic objective##"..active.id) then local ok,err=core.observe_mission(sim,active.id,active.kind);message=ok and "Lab observation recorded" or tostring(err) end
+  if ImGui.Button("Withdraw assignment##"..active.id) then core.withdraw_mission(sim,active.id) end
+ else
+  local offers={};for id,m in pairs(sim.missions.board)do if m.state=="offered" and (not sim.player.member or m.faction==sim.player.member) then offers[#offers+1]=id end end
+  table.sort(offers)
+  for i=1,math.min(5,#offers)do local m=sim.missions.board[offers[i]]
+   ImGui.Text(m.kind.." / "..m.faction.." / "..(m.node or m.other or "recovery"))
+   if ImGui.Button("Accept laboratory assignment##"..m.id) then local ok,err=core.accept_mission(sim,m.id);message=ok and "Lab assignment accepted" or tostring(err) end
+  end
+ end
+ ImGui.Text("Construction orders: "..sim.development.serial.." | incidents: "..sim.missions.event_serial)
+ ImGui.Separator()
+ for _,fid in ipairs(core.registry.ids) do
+  local f=sim.factions[fid];ImGui.Text(string.format("%s | %s | %d territory | %d units | $%.0f | %d returns",f.name,f.state,core.owned(sim,fid,false),f.units,f.cash,f.recoveries))
+ end
+ local stats=core.summary(sim);local d=stats.statuses
+ ImGui.Text(string.format("Wars %d / truces %d / pacts %d / alliances %d / coalitions %d",d.war or 0,d.truce or 0,d.pact or 0,d.alliance or 0,stats.coalitions))
+ ImGui.Text(string.format("Operations %d / losses %d / revivals %d",sim.serial,stats.metrics.operation_lost or 0,stats.metrics.revived or 0))
+ for id,o in pairs(sim.active) do ImGui.Text(string.format("%s %s | %s -> %s | phase %d/%d, %.1f | waves %d/%d",id,o.kind,o.attacker,o.node,o.phase,o.phases,o.progress,o.waves.attack,o.waves.defense)) end
+ ImGui.Text(message or "");ImGui.End()
+end)

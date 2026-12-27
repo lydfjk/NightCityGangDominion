@@ -1,0 +1,161 @@
+Night City: Gang Dominion v0.6 — Linux Lua5.4 autonomous test report (27.12.2026)
+No Cyberpunk/CET game launch, actual physical spawn or engine AI manipulation.
+=== Core regression suite ===
+TEST fixed 11 factions / 50 synthetic areas / 55 relations, not canon ... PASS
+TEST AI protection: weak factions, last holdings and bastions ... PASS
+TEST bounded clash, ownership and permanent force preserved ... PASS
+TEST protect defender becoming weak during clash ... PASS
+TEST explicit membership and V confirmation, escalation of existing clash ... PASS
+TEST formal diplomatic agreements and cancellation ... PASS
+TEST contract exact target and last holding explicit second confirmation ... PASS
+TEST new unassigned foothold, stabilization income and no replay payout ... PASS
+TEST recovery after synthetic collapse uses unassigned land only ... PASS
+TEST recovery must wait if all unassigned areas occupied ... PASS
+TEST central depot / delayed delivery / conservation / invalid freight ... PASS
+TEST freight loss when target changes owner while en route ... PASS
+TEST trade cannot bypass treaties and conserves stock and treasury ... PASS
+TEST 11 unique entry themes, tasks cannot be replayed or join twice ... PASS
+TEST six ranks, failed leadership and trust progression, separate funds ... PASS
+TEST challenge path, leaving records old rank and lowers reputation ... PASS
+TEST leader owns key diplomacy, AI cannot choose offensive stance ... PASS
+TEST commander commands linked operation only; three serious defeats remove leader ... PASS
+TEST elite logical records, phase difficulty, no NPC/AV spawn ... 
+THREAT early=194.81 weakened=24.95 phase4=329.22
+PASS
+TEST coalition against shared pressure, no automatic formal war ... PASS
+TEST RAM deterministic restore: active operation, freight, rank, RNG ... PASS
+TEST 365-day autonomy on three seeds and three intensities (30/90/365 checkpoints) ... 
+SOAK seed=71 intensity=1 day=30 ops=25 clashes=24 cancelled=0 diplomacy=0 coalitions=0 shipments=112 dispatched=1298 delivered=1206 spoiled=67 capture=0 dispersed=0 active=11 missions=433 upgrades=12 incidents=252 garrison_orders=23
+
+SOAK seed=71 intensity=1 day=90 ops=70 clashes=69 cancelled=0 diplomacy=5 coalitions=0 shipments=395 dispatched=3654 delivered=3418 spoiled=204 capture=0 dispersed=0 active=11 missions=1328 upgrades=12 incidents=814 garrison_orders=24
+
+SOAK seed=71 intensity=1 day=365 ops=476 clashes=474 cancelled=0 diplomacy=82 coalitions=0 shipments=1497 dispatched=12792 delivered=12074 spoiled=685 capture=0 dispersed=0 active=11 missions=6175 upgrades=12 incidents=3800 garrison_orders=30
+
+SOAK seed=911 intensity=2 day=30 ops=29 clashes=27 cancelled=0 diplomacy=0 coalitions=0 shipments=110 dispatched=1278 delivered=1186 spoiled=67 capture=0 dispersed=0 active=11 missions=440 upgrades=12 incidents=257 garrison_orders=23
+
+SOAK seed=911 intensity=2 day=90 ops=111 clashes=109 cancelled=0 diplomacy=2 coalitions=0 shipments=359 dispatched=3346 delivered=3117 spoiled=189 capture=0 dispersed=0 active=11 missions=1437 upgrades=12 incidents=860 garrison_orders=25
+
+SOAK seed=911 intensity=2 day=365 ops=599 clashes=596 cancelled=0 diplomacy=34 coalitions=0 shipments=1379 dispatched=11791 delivered=11123 spoiled=644 capture=0 dispersed=0 active=11 missions=6268 upgrades=12 incidents=3851 garrison_orders=28
+
+SOAK seed=2027 intensity=3 day=30 ops=43 clashes=43 cancelled=0 diplomacy=0 coalitions=0 shipments=101 dispatched=1192 delivered=1103 spoiled=63 capture=0 dispersed=0 active=11 missions=469 upgrades=11 incidents=270 garrison_orders=25
+
+SOAK seed=2027 intensity=3 day=90 ops=180 clashes=178 cancelled=0 diplomacy=20 coalitions=0 shipments=285 dispatched=2710 delivered=2538 spoiled=147 capture=0 dispersed=0 active=11 missions=1546 upgrades=11 incidents=908 garrison_orders=31
+
+SOAK seed=2027 intensity=3 day=365 ops=879 clashes=877 cancelled=0 diplomacy=153 coalitions=0 shipments=1056 dispatched=9081 delivered=8606 spoiled=459 capture=0 dispersed=0 active=11 missions=6722 upgrades=11 incidents=4005 garrison_orders=32
+PASS
+TEST same-seed paired intensity at 90 days ... 
+PAIRED seed=71 intensity=1 days=90 ops=70
+
+PAIRED seed=71 intensity=2 days=90 ops=139
+
+PAIRED seed=71 intensity=3 days=90 ops=153
+PASS
+TEST member can supply own reforming faction and resume after revival ... PASS
+TEST independent contract can be withdrawn, rival switch has reputation consequences ... PASS
+TEST player-caused collapse with continuing AI recovery over 180 days ... 
+INTERVENTION days=180 capture=2 dispersed=1 revived=1 ops=283
+PASS
+TEST rank gated development, paid before construction, completion and capacity ... PASS
+TEST garrison consumes mobile capacity, moves into combat and returns exactly once ... PASS
+TEST construction pauses under conflict, cancels on ownership change ... PASS
+TEST dynamic escort links actual shipment and one-time funded payout ... PASS
+TEST escort absent or target lost yields no reward ... PASS
+TEST defense mission linked to concrete clash, no territorial change ... PASS
+TEST mission cancellation releases escrow, wrong affiliation denied ... PASS
+TEST context diplomacy and reconnaissance never grant capture or formal war ... PASS
+TEST command assignment requires new paid-free garrison assignment and real rank ... PASS
+TEST incidents from world conditions, suspected betrayal cannot create war ... PASS
+TEST offer expiry terminal, unobserved assignment no reward ... PASS
+TEST data-only persistence deterministic, campaign and tamper rejected ... PASS
+TEST migration of actual v0.3 snapshot retains operation, career, shipment and new schema ... PASS
+TEST two-slot save, recovery after corrupt newest, no silent overwrite if both damaged ... PASS
+TEST neutral 50-slot canonical audit fails closed; unknown does not mean free ... PASS
+TEST 90-day contract campaign with repeated serialized reloads and balanced escrow ... 
+CONTRACT_STRESS days=90 success=89 paid=2405 reloads=12 offered=1468 capture=0 dispersed=0
+PASS
+TEST mock CET initialization and overlay (no game API calls) ... [NGD LAB 0.6] ready - no game modifications
+PASS
+TOTAL 43 PASS
+=== Prior v0.5 threat regression suite ===
+TEST personal hostility, gang rivalry, alliance/pact/truce and membership ... PASS
+TEST attention rises only in hostile verified synthetic territory; leaving or unverified resets ... PASS
+TEST Scav implant-value sensitivity, ordinary crime independent, Scav pact/own immunity ... PASS
+TEST protected, menu, native encounter, unknown, prologue, dead and no global setting exceptions ... PASS
+TEST one encounter, budget cap and idempotent resolution with mock cleanup ... PASS
+TEST request timeout, explicit reject, spawn gate, owned combat and context cancellation ... PASS
+TEST active timeout and setting off returns cleanup token ... PASS
+TEST personal threat RNG separate, replay stable; no resource/control/diplomacy side effects ... PASS
+TEST ambient criminals never become a strategic faction; dispersed Scav remnants not revived by attacks ... PASS
+TEST long stress: 30 seeds x 24 active hours; hostility vs independent; intensity; bounded logs and cooldown ... 
+THREAT_STRESS seeds=30 active_hours=1440 hostile_patrol=6969 scav=2521 crime=1673 independent_patrol=0 scav=2915 crime=2047 level_totals=2651/3736/4776
+PASS
+TEST runtime explicit verified identity, no prologue advancement, bounded gameplay clock ... PASS
+TEST runtime identity changes and no mixing saves, provider errors fail closed ... PASS
+TEST runtime protected state cancels transient and rejects live provider; read-only probe unknown ... PASS
+TEST old real v0.4 checkpoint migration and continued simulation ... PASS
+TEST 90 synthetic days with interleaved personal encounters and identical strategic baseline ... 
+INTEGRATED days=90 active_hours=90 patrol=432 scav=311 crime=249 reloads=6 capture=0 dispersed=0 strategic_equal=true
+PASS
+TEST runtime loading saved pending intent cancels it rather than treating it as spawned ... PASS
+TOTAL V05 16 PASS
+=== v0.6 tests and stress ===
+TEST 11 distinct original tactical styles and elite capability gates by faction/phase ... PASS
+TEST planner denies hidden target data, stale frames and unknown/protected scene without state mutation ... PASS
+TEST one order per live unit, verified affordances, reload, cover and no illegal target ... PASS
+TEST observed cover adaptation, no duplicate reposition duties, cooldown and unverified lane rejection ... PASS
+TEST netrunner interference is bounded, reactive and stronger tactical levels unlock role use ... PASS
+TEST finite observed memory, no engagement of invisible player, deterministic plan replay ... PASS
+TEST raid retreats on severe attrition but defense maintains objective, never restores unit HP ... PASS
+TEST pressure duty nonduplicated; ally protection targets a verified vulnerable teammate ... PASS
+TEST field budget shared by mobile and personal, reserve/cleanup idempotence, no duplicate group ... PASS
+TEST simultaneous three-way field contention: personal, mobile and operation leases ... PASS
+TEST pending personal request rechecks territorial hostility and rejects stale scene ... PASS
+TEST 1200 malformed tactical observation frames fail closed and preserve memory ... PASS
+TEST operation leases require genuine wave, allocation, gate and one projection per wave ... PASS
+TEST phase-appropriate bastion elite and air candidate requires explicit field verification ... PASS
+TEST mobile dispatch reserves existing units, no enemy raids, return cleans lease and staff ... PASS
+TEST commander authority gates mobile group command and unassigned mobile recon cannot capture ... PASS
+TEST dispersal cleans mobile groups; no capital, no revival through patrol ... PASS
+TEST street robbery demand, refusal/flight, exact personal-only payment, no repeat debit ... PASS
+TEST pursuit follows observation only, expires on lost contact and maximum duration ... PASS
+TEST warning can be disengaged, hostile patrol cannot pursue past territory boundary, protected scene cancels ... PASS
+TEST 11 unique original dialogue hooks and affiliation/command/recovery branches without automatic career change ... PASS
+TEST schema 5 migration from actual v0.5 active encounter; preserves campaign and unspawnable state ... PASS
+TEST field and mobile RAM replay serialization, invalid fabricated lease rejected ... PASS
+TEST runtime tactical frames allow only owned verified context; stale session clears logical budget ... PASS
+TEST separate tactical difficulty benchmark; levels alter reaction/coordination not stats ... 
+AI_LEVEL level=1 battles=1980 wins=1133 damage=0.87990 squad_hp=1.24965
+
+AI_LEVEL level=2 battles=1980 wins=1274 damage=0.90167 squad_hp=1.35373
+
+AI_LEVEL level=3 battles=1980 wins=1280 damage=0.90317 squad_hp=1.36314
+PASS
+TEST long held-out paired abstract combat benchmark across all 11 factions and six player behaviors ... 
+AI_PAIR behavior=cover pairs=660 base_wins=242 coord_wins=338 base_damage=0.79002 coord_damage=0.83990 base_squad_hp=0.76684 coord_squad_hp=0.99793 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=rush pairs=660 base_wins=331 coord_wins=360 base_damage=0.83178 coord_damage=0.84429 base_squad_hp=1.09705 coord_squad_hp=1.16402 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=hack pairs=660 base_wins=346 coord_wins=362 base_damage=0.83988 coord_damage=0.84725 base_squad_hp=1.15747 coord_squad_hp=1.17126 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=relocate pairs=660 base_wins=550 coord_wins=572 base_damage=0.96741 coord_damage=0.97635 base_squad_hp=2.18821 coord_squad_hp=2.26122 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=heal pairs=660 base_wins=370 coord_wins=401 base_damage=0.84798 coord_damage=0.88715 base_squad_hp=1.25934 coord_squad_hp=1.40686 base_timeout=0 coord_timeout=0
+
+AI_PAIR behavior=engage pairs=660 base_wins=401 coord_wins=405 base_damage=0.88053 coord_damage=0.89510 base_squad_hp=1.56663 coord_squad_hp=1.59348 base_timeout=0 coord_timeout=0
+AI_TOTAL pairs=3960 battles=7920 base_wins=2240 coord_wins=2438 base_damage=0.85960 coord_damage=0.88167 base_squad_hp=1.33926 coord_squad_hp=1.43246 base_timeout=0 coord_timeout=0
+AI_ACTIONS engage=124816 hold=8800 interfere=239 pressure=3605 regroup=8440 reload=13479 reposition=2510 search=1766 take_cover=10005
+PASS
+TEST 365-day mobile-AI campaign for three seeds, all factions protected; shared synthetic field budget ... 
+MOBILE_SOAK seed=71 days=365 intensity=1 departures=1767 returned=1738 cancelled=21 projections=2907 tactical_orders=7455 peak_npc=10 operations=476 capture=0 dispersed=0 factions=11
+
+MOBILE_SOAK seed=911 days=365 intensity=2 departures=1770 returned=1668 cancelled=94 projections=3628 tactical_orders=9222 peak_npc=10 operations=599 capture=0 dispersed=0 factions=11
+
+MOBILE_SOAK seed=2027 days=365 intensity=3 departures=1772 returned=1613 cancelled=150 projections=4230 tactical_orders=10659 peak_npc=10 operations=879 capture=0 dispersed=0 factions=11
+PASS
+TEST mixed 180-day personal scenarios and mobile operations with 12 checkpoint reloads ... 
+MIXED days=180 active_hours=30 encounters=341 variants=9 tactical_orders=6285 mobile_departures=872 reloads=12 personal_paid=250 capture=0 dispersed=0
+PASS
+TOTAL V06 28 PASS
+=== Candidate map structure (unchanged canonical audit) ===
+MAP CANDIDATES PASS: 50 distinct research rows, 11 faction references, 0 verified owners/geometries, 0 spawn/recovery permissions
+{'regional_context': 6, 'state_dependent': 16, 'local_control': 11, 'presence': 13, 'contested': 2, 'outside_11': 2}
