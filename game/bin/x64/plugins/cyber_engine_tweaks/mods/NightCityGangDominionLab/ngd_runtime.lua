@@ -28,6 +28,7 @@ function B:attach(mode,opt)
   s=self.core.new(opt)
  elseif mode=="load" then if not s then return nil,m end
  else return nil,"attach requires explicit new/load" end
+ if not s.lab_only then return nil,"wrong campaign" end
  self.state=s;self.checkpoint_id=c.checkpoint_id;self.session_id=c.session_id
  self.invalid=false;self.previous=nil
  self.core.threats.suspend(s,"reattach");clear_field(self,s)
@@ -47,6 +48,31 @@ function B:detach()
  local cleanup=self.state and self.core.threats.suspend(self.state,"detach")
  if self.state then clear_field(self,self.state) end
  self.state=nil;self.checkpoint_id=nil;self.session_id=nil;self.previous=nil;self.invalid=false;return cleanup
+end
+-- Both update and observation must recognize the same engagement. A faction
+-- alone never grants access to a second team or another operation.
+local function owns(self,s,c,requested)
+ local l=s.field.leases[c.owned_field_lease_id]
+ if not l or l.status~="reserved" or c.lab_sector_loaded==false then return end
+ local M=self.core
+ local function deployed(v)
+  if not v or v.status~="reserved" then return end
+  if v.kind=="mobile" then
+   local g=s.mobile.groups[v.source]
+   return g and g.faction==v.faction and g.state=="on_site" and M.field.at(c,g.target)
+    and M.mobile.eligible(s,g.faction,g.target,g.task)
+  end
+  if v.kind~="operation" and v.kind~="detachment" then return end
+  local o=s.active[v.source]
+  local side=v.side or v.id:match(":([^:]+)$")
+  return o and v.phase==o.phase and M.operation_allowed(s,o) and M.field.at(c,o.node)
+   and not s.nodes[o.node].protected and v.id==v.kind..":"..o.id..":"..side
+   and (side=="attack" and v.faction==o.attacker or side=="defense" and v.faction==o.defender)
+ end
+ if not deployed(l) then return end
+ if requested and requested~=l and (l.kind=="mobile" or requested.kind=="mobile"
+  or requested.source~=l.source or not deployed(requested)) then return end
+ return l
 end
 function B:tick(dt)
  local s=self.state;if not s or self.invalid then return nil,"not attached" end
@@ -71,10 +97,10 @@ function B:tick(dt)
   return {steps=0,battle=self.core.battle(s),cleanup=interrupted,owned_combat=c.in_combat and not interrupted}
  end
  if not ok and why=="in_combat" and c.in_combat==true and finite(c.game_seconds) and c.game_seconds>=0 then
-  local l=s.field.leases[c.owned_field_lease_id]
-  local o=l and (l.kind=="operation" or l.kind=="detachment") and s.active[l.source]
-  if o and self.core.operation_allowed(s,o) and self.core.field.at(c,o.node) then
-   self.previous=nil;return {steps=0,owned_combat=true,operation=o.id}
+  local l=owns(self,s,c)
+  if l then
+   self.previous=nil
+   return {steps=0,owned_combat=true,operation=l.kind~="mobile" and l.source or nil,lease=l.id}
   end
  end
  if not ok and why=="in_combat" and c.in_combat==true and s.threats.active and s.threats.active.state=="active" and c.owned_encounter_id==s.threats.active.id and finite(c.game_seconds) and c.game_seconds>=0 then
@@ -84,7 +110,7 @@ function B:tick(dt)
   self.previous=nil;clear_field(self,s);return {blocked=why or "unverified game clock",cleanup=H.suspend(s,"protected context or unknown time")}
  end
  for id,l in pairs(s.field.leases) do
-  if (l.kind=="operation" or l.kind=="detachment") and not self.core.field.at(c,s.active[l.source].node) then
+  if (l.kind=="operation" or l.kind=="detachment") and (not s.active[l.source] or not self.core.field.at(c,s.active[l.source].node) or not self.core.operation_allowed(s,s.active[l.source])) then
    self.core.field.release(s,id)
   end
  end
@@ -125,7 +151,7 @@ local function field_context(self,id)
  if not l or l.status~="reserved" then return nil,"no field lease"end
  local combat=c.in_combat
  local ok,why=self.core.threats.gate(c)
- if not site and not ok and why=="in_combat" and c.in_combat==true and (c.owned_field_lease_id==id or l.kind=="personal" and c.owned_encounter_id==l.source) then
+ if not site and not ok and why=="in_combat" and c.in_combat==true and (owns(self,s,c,l) or l.kind=="personal" and c.owned_encounter_id==l.source) then
   local q={};for k,v in pairs(c)do q[k]=v end;q.in_combat=false;c=q;ok,why=self.core.threats.gate(c)
  end
  if not ok then local cleanup=self.core.threats.suspend(s,"protected field frame");clear_field(self,s);return nil,why or "unverified field frame",cleanup end

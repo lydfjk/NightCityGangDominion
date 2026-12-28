@@ -87,6 +87,22 @@ public final func NGDCWJobsClear(block: String, other: String) -> Bool {
 
 @addMethod(PlayerPuppet)
 public final func NGDCWAreaClear(a: Vector4, b: Vector4, hunt: Bool) -> Bool {
+  return this.NGDPairBlock(a, b, hunt, false) == 0;
+}
+
+@addMethod(PlayerPuppet)
+public final func NGDGangClear(a: Vector4, b: Vector4) -> Bool {
+  return this.NGDPairBlock(a, b, true, true) == 0;
+}
+
+@addMethod(PlayerPuppet)
+public final func NGDGangBlock(a: Vector4, b: Vector4) -> Int32 {
+  return this.NGDPairBlock(a, b, true, true);
+}
+
+// Read and decide once. A second scan could see a different bystander.
+@addMethod(PlayerPuppet)
+private final func NGDPairBlock(a: Vector4, b: Vector4, hunt: Bool, gang: Bool) -> Int32 {
   let gi = this.GetGame();
   let target = GameInstance.GetTargetingSystem(gi);
   let dyn = GameInstance.GetDynamicEntitySystem();
@@ -97,38 +113,37 @@ public final func NGDCWAreaClear(a: Vector4, b: Vector4, hunt: Bool) -> Bool {
   let pos: Vector4;
   let id: EntityID;
   let i: Int32;
-  if !IsDefined(target) || !IsDefined(dyn) || !dyn.IsReady() || !IsDefined(scenes) { return false; };
+  if !IsDefined(target) || !IsDefined(dyn) || !dyn.IsReady() || !IsDefined(scenes) { return 1; };
   if GameInstance.GetSafeAreaManager(gi).IsPointInSafeArea(a) || GameInstance.GetSafeAreaManager(gi).IsPointInSafeArea(b) {
-    return false;
+    return 2;
   };
   if hunt && (GameInstance.GetPreventionSpawnSystem(gi).IsPointInPreventionFreeArea(a)
-    || GameInstance.GetPreventionSpawnSystem(gi).IsPointInPreventionFreeArea(b)) { return false; };
+    || GameInstance.GetPreventionSpawnSystem(gi).IsPointInPreventionFreeArea(b)) { return 3; };
   query.testedSet = TargetingSet.Complete;
   query.maxDistance = 75.00;
   target.GetTargetParts(this, query, parts);
   while i < ArraySize(parts) {
-    if !IsDefined(TS_TargetPartInfo.GetComponent(parts[i])) { return false; };
+    if !IsDefined(TS_TargetPartInfo.GetComponent(parts[i])) { return 4; };
     npc = TS_TargetPartInfo.GetComponent(parts[i]).GetEntity() as NPCPuppet;
     if IsDefined(npc) {
       id = npc.GetEntityID();
-      if !dyn.IsManaged(id) || !dyn.IsTagged(id, n"NGD_CW_Auto") {
+      if !dyn.IsManaged(id) || !dyn.IsTagged(id, gang ? n"NGD_Gang" : n"NGD_CW_Auto") {
         pos = npc.GetWorldPosition();
-        if dyn.IsManaged(id) || npc.IsQuest() || npc.IsPlayerCompanion() || npc.IsBoss()
-          || scenes.IsEntityInDialogue(id) || (!npc.IsCrowd() && scenes.IsEntityInScene(id))
-          || Vector4.Distance(pos, a) < 5.00 || Vector4.Distance(pos, b) < 5.00 {
-          return false;
-        };
+        if dyn.IsManaged(id) { return 5; };
+        if npc.IsQuest() || npc.IsPlayerCompanion() || npc.IsBoss() { return 6; };
+        if scenes.IsEntityInDialogue(id) || (!npc.IsCrowd() && scenes.IsEntityInScene(id)) { return 7; };
+        if Vector4.Distance(pos, a) < 5.00 || Vector4.Distance(pos, b) < 5.00 { return 8; };
         if !npc.IsDead() && !npc.IsCrowd() && !npc.IsCivilian() {
           if hunt || npc.IsPrevention() || npc.IsCharacterPolice() || NPCPuppet.IsInCombat(npc)
             || Vector4.Distance(pos, a) < 32.00 || Vector4.Distance(pos, b) < 32.00 {
-            return false;
+            return 9;
           };
         };
       };
     };
     i += 1;
   };
-  return true;
+  return 0;
 }
 
 @addMethod(PlayerPuppet)

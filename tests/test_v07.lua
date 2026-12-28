@@ -16,7 +16,7 @@ end
 local function context(node)
     return {
         identity_verified = true, checkpoint_id = "v07_lab", session_id = "visit1", game_seconds = 0,
-        free_roam = true, prologue_done = true, player_alive = true, scene_verified = true,
+        free_roam = true,dialogue=false,cutscene=false,apartment=false, prologue_done = true, player_alive = true, scene_verified = true,
         quest_protected = false, safe_zone = false, native_encounter = false, loading = false,
         paused = false, fast_travel = false, menu_open = false, in_combat = false,
         lab_spawn_verified = true, spawn_out_of_view = true, spawn_navmesh_verified = true,

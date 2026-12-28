@@ -40,7 +40,7 @@ registerForEvent("onDraw",function()
  if ImGui.Button("Simulate 5 min on hostile LAB street") then
   -- Explicit debug fixture, never infer hostility from real locations.
   sim.player.profiles.TC.rep=-50
-  local c={free_roam=true,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,in_combat=false,geo_verified=true,lab_geometry=true,node_id="TC02",implant_value=1,street_risk=.8,night=true}
+  local c={free_roam=true,dialogue=false,cutscene=false,apartment=false,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,in_combat=false,geo_verified=true,lab_geometry=true,node_id="TC02",implant_value=1,street_risk=.8,night=true}
   c.lab_spawn_verified=true;c.spawn_out_of_view=true;c.spawn_navmesh_verified=true;c.spawn_quest_clear=true
   for i=1,60 do
    local id,err=core.street(sim,c,5)

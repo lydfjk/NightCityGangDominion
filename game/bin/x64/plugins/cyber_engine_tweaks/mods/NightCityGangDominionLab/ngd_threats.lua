@@ -1,4 +1,4 @@
--- Original personal encounter director. Synthetic intents only; no engine functions.
+-- Personal encounter director. Adapters own entity checks and placement.
 local H={INTERVAL=30,MAX_LOG=120,MAX_UNITS=8,REQUEST_TIMEOUT=15,ACTIVE_TIMEOUT=180}
 local R=require("ngd_registry")
 local F=require("ngd_field");local I=require("ngd_incidents")
@@ -22,15 +22,7 @@ function H.set_level(s,level)
  s.threats.level=level;if level==0 then return true,H.suspend(s,"disabled") end;return true
 end
 -- Required positive and negative booleans. Unknown is NOT false.
-function H.gate(c)
- if type(c)~="table" then return false,"no context" end
- if c.dialogue or c.cutscene or c.apartment then return false,"protected scene" end
- for _,k in ipairs({"free_roam","prologue_done","player_alive","scene_verified"})do if c[k]~=true then return false,k end end
- for _,k in ipairs({"quest_protected","safe_zone","native_encounter","loading","paused","fast_travel","menu_open","in_combat"})do
-  if c[k]~=false then return false,k end
- end
- return true
-end
+H.gate=F.context
 local function own_or_treaty(s,f)
  local p=s.player.member;if p==f then return true end
  if p then local r=s.relations[R.key(p,f)]
@@ -123,18 +115,42 @@ function H.observe(s,id,c,obs)
    log(s.threats,"provoked_fight",{id=id,faction=a.faction,rep=profile.rep})
   end
  end
- return {id=id,stage=a.incident.stage,variant=a.incident.variant,synthetic=true,live_allowed=false}
+ return {id=id,stage=a.incident.stage,variant=a.incident.variant,synthetic=a.synthetic,live_allowed=false}
 end
 function H.pay(s,id,c,amount,confirm)
  if not H.active_allowed(s,id,c) or confirm~=true then return nil,"explicit verified payment required"end
  local a=s.threats.active;local i=a.incident
  if i.stage~="demand" or i.variant~="street_robbery" or amount~=i.quote or s.player.personal_cash<amount then return nil,"no valid demand or insufficient lab credits"end
  s.player.personal_cash=s.player.personal_cash-amount
- log(s.threats,"robbery_paid",{id=id,amount=amount,synthetic=true})
+ log(s.threats,"robbery_paid",{id=id,amount=amount,synthetic=a.synthetic})
  return finish(s,id,"paid")
+end
+local function request(s,selected,f)
+ local t=s.threats
+ t.serial=t.serial+1
+ local fid=selected=="territorial_patrol" and f or selected=="scavenger_hunt" and "SC" or nil
+ local tier=t.level;local role=selected=="territorial_patrol" and "local_patrol" or selected=="scavenger_hunt" and "scavenger_crew" or "unaffiliated_street_criminals"
+ local units=math.min(s.npc_cap,H.MAX_UNITS,(selected=="territorial_patrol" and 2 or 1)+tier+(selected=="territorial_patrol" and t.attention>=72 and 1 or 0))
+ local a={id="PE"..t.serial,kind=selected,faction=fid,role=role,units=units,state="requested",deadline=t.clock+H.REQUEST_TIMEOUT,created=t.clock,
+  synthetic=s.lab_only,live_spawn_allowed=false,remnants=fid=="SC" and s.factions.SC.state=="dispersed" or false}
+ I.init(a);t.active=a;log(t,"requested",{id=a.id,kind=a.kind,faction=fid,units=units})
+ local intent=copy(a);intent.incident=copy(a.incident);return intent
+end
+-- Select an eligible personal encounter for a controlled street trial.
+-- No actor, threat response or territorial order is issued by this function.
+function H.street_request(s,c,kind)
+ if not s.district or not c or c.area~=s.district.area or s.lab_only or s.front or s.district.engaged
+  or next(s.active) or s.player.active_task or not H.gate(c)
+  or kind~="street_crime" and kind~="scavenger_hunt" then return end
+ local t=s.threats
+ if t.active or t.clock<t.cooldown or t.clock<t.by_kind[kind] or H.risk(s,c)[kind]<=0 then return end
+ return request(s,kind)
 end
 function H.tick(s,c,dt)
  if s.front and s.front.kind=="corporate" then return end
+ if s.district and (not c or c.area~=s.district.area or c.lab_geometry or s.district.engaged or next(s.active) or s.player.active_task) then
+  return H.suspend(s,"outside personal encounter")
+ end
  local t=s.threats
  if not finite(dt) or dt<0 or dt>5 then return H.suspend(s,"invalid active delta") end
  local gate,why=H.gate(c)
@@ -168,14 +184,7 @@ function H.tick(s,c,dt)
  local roll=rand(t);local sum=0;local selected
  for _,k in ipairs(kinds)do if t.clock>=t.by_kind[k] then sum=sum+risk[k];if roll<sum then selected=k;break end end end
  if not selected then return nil end
- t.serial=t.serial+1
- local fid=selected=="territorial_patrol" and f or selected=="scavenger_hunt" and "SC" or nil
- local tier=t.level;local role=selected=="territorial_patrol" and "local_patrol" or selected=="scavenger_hunt" and "scavenger_crew" or "unaffiliated_street_criminals"
- local units=math.min(s.npc_cap,H.MAX_UNITS,(selected=="territorial_patrol" and 2 or 1)+tier+(selected=="territorial_patrol" and t.attention>=72 and 1 or 0))
- local a={id="PE"..t.serial,kind=selected,faction=fid,role=role,units=units,state="requested",deadline=t.clock+H.REQUEST_TIMEOUT,created=t.clock,
-  synthetic=true,live_spawn_allowed=false,remnants=fid=="SC" and s.factions.SC.state=="dispersed" or false}
- I.init(a);t.active=a;log(t,"requested",{id=a.id,kind=a.kind,faction=fid,units=units})
- local intent=copy(a);intent.incident=copy(a.incident);return intent
+ return request(s,selected,f)
 end
 function H.validate(s)
  local t=s.threats;assert(type(t)=="table","missing personal director")
@@ -185,7 +194,7 @@ function H.validate(s)
  assert(type(t.by_kind)=="table" and type(t.log)=="table" and #t.log<=H.MAX_LOG and type(t.metrics)=="table","threat records")
  for _,k in ipairs(kinds)do assert(finite(t.by_kind[k]) and t.by_kind[k]>=0,"threat cooldown")end
  if t.active then local a=t.active
-  assert(a.id=="PE"..t.serial and t.by_kind[a.kind] and (a.state=="requested" or a.state=="active") and a.synthetic==true and a.live_spawn_allowed==false and finite(a.deadline) and a.deadline>=t.clock and finite(a.created) and a.created<=t.clock,"threat encounter")
+  assert(a.id=="PE"..t.serial and t.by_kind[a.kind] and (a.state=="requested" or a.state=="active") and a.synthetic==s.lab_only and a.live_spawn_allowed==false and finite(a.deadline) and a.deadline>=t.clock and finite(a.created) and a.created<=t.clock,"threat encounter")
   assert(finite(a.units) and a.units%1==0 and a.units>=1 and a.units<=math.min(s.npc_cap,H.MAX_UNITS),"threat unit cap")
   I.validate(a)
   assert(a.incident.last_signal<=t.clock and a.incident.started<=t.clock and (not a.incident.pursuit_started or a.incident.pursuit_started<=t.clock),"incident clocks")

@@ -2,6 +2,7 @@
 -- Routes are fictional laboratory graph, not game coordinates. Automatic dispatch is opt-in.
 local G={}
 local F=require("ngd_field")
+local Personnel=require("ngd_personnel")
 local R=require("ngd_registry")
 local C=require("ngd_career")
 local N=require("ngd_network")
@@ -38,7 +39,7 @@ function G.dispatch(s,M,fid,node,task,units,routine)
  f.supply=f.supply-central;f.cash=f.cash-cash;s.nodes[node].stock=s.nodes[node].stock-local_stock;t.serial=t.serial+1;t.departed=t.departed+1
  local id="MG"..t.serial;local eta=s.hour+route.hours
  t.groups[id]={id=id,faction=fid,target=node,origin=route.source,task=task,units=units,state="outbound",
-  eta=eta,started=s.hour,travel=route.hours,paid_supply=central,paid_cash=cash,paid_local_stock=local_stock,synthetic=true,territorial_claim=false,physical_spawn_allowed=false}
+  eta=eta,started=s.hour,travel=route.hours,paid_supply=central,paid_cash=cash,paid_local_stock=local_stock,synthetic=s.lab_only==true,territorial_claim=false,physical_spawn_allowed=false}
  return id
 end
 -- A routine patrol can take one paid last-mile assignment on its way back.
@@ -60,9 +61,44 @@ local function retire(s,id,cancel)
  local t=s.mobile;local g=t.groups[id];if not g then return false end
  local m=g.mission and s.missions.board[g.mission]
  if m and m.state=="accepted" then m.returned=true;m.delivered=not cancel and g.delivered==true end
+ if g.detail then
+  for _,person in ipairs(g.detail) do
+   if not person.dead then Personnel.release(s,g.faction,person) end
+  end
+ end
  F.release_source(s,"mobile",id);t.groups[id]=nil;t.cooldown[g.faction]=s.hour+24
  if cancel then t.cancelled=t.cancelled+1 else t.returned=t.returned+1 end
  return true
+end
+-- Bind the paid pair only after both actors are attached. A returning
+-- survivor remains reserved until the original patrol actually arrives home.
+function G.post(s,id,serial)
+ local g=s.mobile.groups[id]
+ if not s.district or not g or g.synthetic or g.detail or g.task~="patrol" or g.state~="on_site"
+  or g.target~=s.district.node or not eligible(s,g.faction,g.target,g.task) or g.units~=2
+  or not integer(serial,1,1e9) or serial~=s.district.serial then return end
+ g.deployment=serial
+ g.detail={Personnel.take(s,g.faction),Personnel.take(s,g.faction)}
+ return g.detail
+end
+function G.patrol_loss(s,id,serial,unit,dead,incapacitated)
+ local g=s.mobile.groups[id]
+ if not g or not s.district or not g.detail or g.state~="on_site" or g.task~="patrol"
+  or g.deployment~=serial or serial~=s.district.serial or g.target~=s.district.node
+  or type(dead)~="boolean" or type(incapacitated)~="boolean" or not (dead or incapacitated) then return end
+ for _,person in ipairs(g.detail) do
+  if person.id==unit and not person.down and not person.dead then
+   if dead then
+    local fid=g.faction
+    person.dead=true;g.units=g.units-1
+    s.factions[fid].units=s.factions[fid].units-1
+    s.personnel[fid].lost[unit]=id
+    s.district.receipts[unit]={id=unit,patrol=id,faction=fid,serial=serial,hour=s.hour}
+    if g.units==0 then retire(s,id,true) end
+   else person.down=true end
+   return true
+  end
+ end
 end
 function G.escort_loss(s,id,shipment)
  local g=assert(s.mobile.groups[id])
@@ -133,7 +169,7 @@ function G.validate(s)
  for id,g in pairs(t.groups)do
   assert(id==g.id and id:match("^MG%d+$") and s.factions[g.faction] and not seen[g.faction] and s.nodes[g.target] and (not g.origin or s.nodes[g.origin]) and durations[g.task],"mobile identity")
   assert(g.state=="outbound" or g.state=="on_site" or g.state=="returning","mobile state")
-  assert(integer(g.units,1,8) and integer(g.eta,s.hour,1e9) and integer(g.travel,6,1e6) and g.travel%6==0 and integer(g.paid_supply,0,8) and integer(g.paid_cash,0,8) and integer(g.paid_local_stock,0,1) and (g.paid_supply>0 and g.paid_cash==0 and g.paid_local_stock==0 or g.paid_supply==0 and g.paid_cash>0 and g.paid_local_stock==1) and g.synthetic==true and g.territorial_claim==false and g.physical_spawn_allowed==false and s.factions[g.faction].state~="dispersed","mobile invariant")
+  assert(integer(g.units,1,8) and integer(g.eta,s.hour,1e9) and integer(g.travel,6,1e6) and g.travel%6==0 and integer(g.paid_supply,0,8) and integer(g.paid_cash,0,8) and integer(g.paid_local_stock,0,1) and (g.paid_supply>0 and g.paid_cash==0 and g.paid_local_stock==0 or g.paid_supply==0 and g.paid_cash>0 and g.paid_local_stock==1) and g.synthetic==(s.lab_only==true) and g.territorial_claim==false and g.physical_spawn_allowed==false and s.factions[g.faction].state~="dispersed","mobile invariant")
   seen[g.faction]=true;n=n+1
  end
  for fid,v in pairs(t.cooldown)do assert(s.factions[fid] and integer(v,0,1e9),"mobile cooldown")end

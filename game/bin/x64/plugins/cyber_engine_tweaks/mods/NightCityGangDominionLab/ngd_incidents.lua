@@ -1,4 +1,4 @@
--- Original fictional encounter branches. Explicit verified synthetic inputs; no game dialog or money API.
+-- Personal encounters. Keep field observations separate from laboratory events.
 local I={PURSUIT_LIMIT=60,LOST_CONTACT=20}
 local variants={
  territorial_patrol={"patrol_challenge","district_warning","patrol_intercept"},
@@ -16,10 +16,14 @@ function I.ack(a,clock)
  i.stage=a.kind=="territorial_patrol" and "warning" or i.variant=="street_robbery" and "demand" or a.kind=="scavenger_hunt" and "tracking" or "warning"
 end
 function I.observe(a,o,clock)
- if type(o)~="table" or o.synthetic~=true or o.verified~=true or type(o.visible)~="boolean" or type(o.departing)~="boolean" then return nil,"unverified incident observation" end
+ if type(o)~="table" or o.verified~=true or type(o.visible)~="boolean" or type(o.departing)~="boolean" then return nil,"unverified incident observation" end
+ if a.synthetic==false then
+  if o.synthetic~=nil or o.encounter~=a.id or not a.serial or o.serial~=a.serial then return nil,"wrong street encounter" end
+ elseif o.synthetic~=true then return nil,"unverified incident observation" end
  local i=a.incident
  if i.stage=="pending" then return nil,"pending encounter" end
  if o.response~=nil and o.response~="none" and o.response~="refuse" and o.response~="flee" and o.response~="fight" and o.response~="withdraw" then return nil,"invalid response"end
+ if i.stage=="tracking" then i.observed=true end
  if o.visible then i.last_signal=clock end
  if i.stage=="combat" then return true end
  if o.response=="fight" or o.response=="refuse" and i.stage=="demand" then i.stage="combat";return true end
@@ -28,11 +32,25 @@ function I.observe(a,o,clock)
   i.stage="pursuit";i.pursuit_started=clock
   -- Last observed target only; no hidden location is recorded.
  end
- if i.stage=="tracking" and o.visible and o.response=="refuse" then i.stage="combat"end
+ if a.synthetic==false and (i.stage=="warning" or i.stage=="demand") then
+  if o.visible then
+   i.sighted=i.sighted or clock
+   if clock-i.sighted>=(i.stage=="demand" and 30 or 12) then i.stage="combat" end
+  else i.sighted=nil end
+ end
+ if i.stage=="tracking" then
+  if not o.visible then i.sighted=nil
+  else
+   i.sighted=i.sighted or clock
+   if o.response=="refuse" or clock-i.sighted>=10 then i.stage="combat" end
+  end
+ end
  return true
 end
 function I.tick(a,clock)
  local i=a.incident
+ if a.synthetic==false and i.stage~="pending" and i.stage~="combat" and clock-i.last_signal>=I.LOST_CONTACT then return "escaped" end
+ if i.stage=="tracking" and i.observed and clock-i.last_signal>=I.LOST_CONTACT then return "escaped" end
  if i.stage=="pursuit" and (clock-i.pursuit_started>=I.PURSUIT_LIMIT or clock-i.last_signal>=I.LOST_CONTACT) then return "escaped"end
 end
 function I.validate(a)

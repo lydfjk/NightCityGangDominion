@@ -37,9 +37,11 @@ local proofs={
  leadership_trust={"delegates_heard","dispute_resolved"},leadership_challenge={"trial_entered","trial_won"}
 }
 local function proof(t)
+ if t.parcel and t.stage==2 then return t.samples==0 and "first_guard" or "second_guard" end
  if t.stage==2 then return (proofs[t.kind] or proofs[t.faction])[t.samples+1] end
 end
 local function stages(t)
+ if t.parcel then return {"check_approach","identify_patrol","pledge"} end
  local profile=paths[t.faction]
  if t.kind=="entry" then return {profile[1],profile[2],"pledge"} end
  return variants[t.kind]
@@ -60,17 +62,22 @@ local function location(s,fid)
  return best
 end
 function D.attach(s,t)
- t.node=location(s,t.faction)
+ if s.district then t.node=s.district.node;t.parcel=s.district.area
+ else t.node=location(s,t.faction) end
  t.chain=true;t.stage=1;t.samples=0;t.cursor=0;t.affiliation=s.player.affiliation
 end
 function D.describe(t)
  if not t or not t.chain or t.state~="accepted" and t.state~="offered" then return nil end
  return {id=t.id,faction=t.faction,node=t.node,stage=t.stage,objective=objective(t),proof=proof(t),samples=t.samples,
-  required=t.stage==2 and 2 or 1,deadline=t.deadline,tick=t.cursor+1,synthetic=true,live_allowed=false}
+  required=t.stage==2 and 2 or 1,deadline=t.deadline,tick=t.cursor+1,synthetic=not t.parcel,live_allowed=t.parcel~=nil}
 end
 function D.valid(s,t)
  local p=s.player
- if s.factions[t.faction].state~="active" or t.affiliation~=p.affiliation or not t.node or t.node~=location(s,t.faction)
+ if s.district then
+  if t.parcel~=s.district.area or t.node~=s.district.node or t.faction~="TC" or t.kind~="entry"
+   or s.nodes[t.node].owner~="ML" or s.nodes[t.node].state~="stable" then return false end
+ elseif t.parcel or t.node~=location(s,t.faction) then return false end
+ if s.factions[t.faction].state~="active" or t.affiliation~=p.affiliation or not t.node
   or s.nodes[t.node].protected or p.profiles[t.faction].rep< -35 then return false end
  if t.kind=="entry" then return not p.member end
  if p.member~=t.faction or p.suspended then return false end
@@ -100,21 +107,43 @@ function D.settle(s,t,success)
  elseif f.state=="active" then f.cash=math.min(800,f.cash+t.escrow) end
  t.escrow=0;t.finished=s.hour
 end
+local function advance(t,success)
+ t.cursor=t.cursor+1
+ if not success then return "failed" end
+ t.samples=t.samples+1
+ if t.stage==2 and t.samples<2 then return "progress" end
+ if t.stage==3 then t.samples=0;return "success" end
+ t.stage=t.stage+1;t.samples=0
+ return "progress"
+end
+-- TC contact. Check a traversable approach, identify each member of
+-- one funded ML patrol in person, then report back after time has passed.
+function D.recon(s,t,e)
+ local d=s.district
+ if not d or s.lab_only or not t or not t.chain or t.state~="accepted" or s.player.active_task~=t.id
+  or not D.valid(s,t) or s.hour>=t.deadline or type(e)~="table" or e.synthetic~=nil
+  or e.task~=t.id or e.cursor~=t.cursor or e.area~=t.parcel or e.hour~=s.hour or e.clear~=true
+  or e.affiliation~=t.affiliation or e.owner~="ML" then return nil,"stale field report" end
+ if t.stage==1 then
+  if e.approach~=true then return nil,"no suitable approach" end
+ elseif t.stage==2 then
+  local g=s.mobile.groups[e.patrol]
+  if not g or g.synthetic or g.faction~="ML" or g.target~=t.node or g.task~="patrol" or g.state~="on_site"
+   or g.units<2 or e.serial~=d.serial or e.serial<1 or type(e.actor)~="string" or #e.actor==0 or e.sighted~=true
+   or t.samples==1 and (t.patrol~=e.patrol or t.serial~=e.serial or t.first==e.actor) then return nil,"invalid patrol" end
+  if t.samples==0 then t.patrol=e.patrol;t.serial=e.serial;t.first=e.actor end
+ elseif e.confirm~=true or s.hour<=t.accepted or not t.first then return nil,"return for debrief" end
+ return advance(t,true)
+end
 function D.observe(s,t,e,c)
- if not t or not H.gate(c) or not F.at(c,t.node) then return nil,"unverified assignment scene" end
+ if not s.lab_only or not t or not H.gate(c) or not F.at(c,t.node) then return nil,"unverified assignment scene" end
  if not t or not t.chain or t.state~="accepted" or t.id~=s.player.active_task or not D.valid(s,t)
   or s.hour>=t.deadline or type(e)~="table" or e.synthetic~=true or e.verified~=true or e.task~=t.id or
   e.hour~=s.hour or e.faction~=t.faction or e.stage~=t.stage or e.objective~=objective(t)
   or e.tick~=t.cursor+1 or type(e.success)~="boolean" then return nil,"invalid assignment observation" end
  if e.success and t.stage==2 and (e.proof~=proof(t) or e.secured~=true or e.contested~=false) then return nil,"unsecured objective" end
  if e.success and t.stage==3 and (e.confirm~=true or s.hour<=t.accepted) then return nil,"return for debrief" end
- t.cursor=e.tick
- if not e.success then return "failed" end
- t.samples=t.samples+1
- if t.stage==2 and t.samples<2 then return "progress" end
- if t.stage==3 then t.samples=0;return "success" end
- t.stage=t.stage+1;t.samples=0
- return "progress"
+ return advance(t,e.success)
 end
 function D.validate(s,t,reward)
  assert(paths[t.faction] and stages(t) and s.nodes[t.node] and (t.stage==1 or t.stage==2 or t.stage==3)

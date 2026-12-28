@@ -9,8 +9,21 @@ function P.init(s)
  s.personnel={}
  for id in pairs(s.factions) do s.personnel[id]={serial=0,standby={},lost={}} end
 end
+-- A watch commander belongs to one node, one deployment or the standby pool.
+function P.take(s,fid)
+ local pool=s.personnel[fid]
+ if #pool.standby>0 then return table.remove(pool.standby) end
+ pool.serial=pool.serial+1
+ return {id=fid.."_p"..pool.serial,tours=0}
+end
+function P.release(s,fid,person)
+ if person then
+  local pool=s.personnel[fid]
+  pool.standby[#pool.standby+1]={id=person.id,tours=person.tours}
+ end
+end
 function P.arrive(s,M,o)
- if o.people or o.kind=="skirmish" then return end
+ if o.people or o.kind=="skirmish" and not o.parcel then return end
  o.people={attack={},defense={},deployment=0}
  o.casualties={}
  for _,side in ipairs(sides) do
@@ -20,15 +33,13 @@ function P.arrive(s,M,o)
   if n>0 then
    local fid=faction(o,side)
    assert(n<=s.factions[fid].units,"unfunded deployment")
-   local pool=s.personnel[fid]
    local roles=M.roles(s,fid,o.node,o.phase)
    local team=A.roster(roles,math.min(n,A.MAX_UNITS),o.phase)
    for i=1,n do
-    local person=table.remove(pool.standby)
-    if not person then
-     pool.serial=pool.serial+1
-     person={id=fid.."_p"..pool.serial,tours=0}
-    end
+    local person
+    if side=="defense" and i==1 and o.watch then
+     person=o.watch;o.watch=nil
+    else person=P.take(s,fid) end
     local garrison=side=="defense" and i<=(o.defense_reserved or 0)
     local role=team[i] and team[i].role or "standard"
     if role=="standard" and person.tours>=2 then role="veteran" end
@@ -42,11 +53,16 @@ function P.close(s,o,status)
  for _,side in ipairs(sides) do
   for _,person in ipairs(o.people[side]) do
    if not person.dead then
-    local pool=s.personnel[faction(o,side)]
-    pool.standby[#pool.standby+1]={id=person.id,tours=person.tours+(status=="cancelled" and 0 or 1)}
+    local survivor={id=person.id,tours=person.tours+(status=="cancelled" and 0 or 1)}
+    if person.origin=="garrison" and not o.watch then o.watch=survivor
+    else P.release(s,faction(o,side),survivor) end
    end
   end
  end
+end
+-- Nonlethal casualties stay on the payroll but sit out this operation.
+function P.deployable(u)
+ return not u.dead and not u.down
 end
 function P.find(o,side,id)
  for _,u in ipairs(o.people[side]) do if u.id==id then return u end end
@@ -58,7 +74,7 @@ local function loss(s,o,side,u,cause,wave,tick)
  local entry={id=id,side=side,faction=fid,role=u.role,phase=o.phase,hour=s.hour,
   cause=cause,origin=wave and "temporary" or u.origin,wave=wave,tick=tick}
  if not wave then
-  if u.dead or o[side.."_alloc"]<1 then return nil,"not deployed" end
+  if not P.deployable(u) or o[side.."_alloc"]<1 then return nil,"not deployed" end
   u.dead=true
   o[side.."_alloc"]=o[side.."_alloc"]-1
   if u.origin=="garrison" then o.defense_reserved=o.defense_reserved-1 end
@@ -68,6 +84,12 @@ local function loss(s,o,side,u,cause,wave,tick)
  o.casualties[id]=entry
  return entry
 end
+function P.physical_loss(s,o,side,u,tick)
+ if not s.district or not integer(tick,1,1e9) or u.dead or u.down then return end
+ local e=loss(s,o,side,u,"client",nil,tick)
+ if e then o.people[side.."_observed"]=s.hour end
+ return e
+end
 function P.attrition(s,o,side,previous)
  -- A field loss replaces a strategic roll. Projecting a single actor
  -- cannot grant immunity to the rest of the unobserved force.
@@ -76,7 +98,7 @@ function P.attrition(s,o,side,previous)
  local projected={}
  if l then for _,u in ipairs(l.tactical.roster) do projected[u.id]=true end end
  for _,u in ipairs(o.people[side]) do
-  if not u.dead and not projected[u.id] then return loss(s,o,side,u,"simulation") end
+  if P.deployable(u) and not projected[u.id] then return loss(s,o,side,u,"simulation") end
  end
 end
 function P.observe(s,o,l,e)
@@ -131,6 +153,10 @@ function P.validate(s)
   for id,opid in pairs(pool.lost) do
    local o=s.active[opid] or s.completed[opid]
    local e=o and o.casualties and o.casualties[id]
+   if s.district and opid:match("^MG%d+$") then
+    e=s.district.receipts[id]
+    assert(e and e.patrol==opid and integer(e.serial,1,s.district.serial) and integer(e.hour,0,s.hour),"orphan patrol loss")
+   end
    local sh=s.logistics.in_transit[opid] or s.logistics.receipts[opid]
    if sh and sh.road then
     e=sh.road.casualties[id]
@@ -140,8 +166,38 @@ function P.validate(s)
    identity(fid,id);live[fid]=live[fid]-1
   end
  end
+ if s.district then
+  for id,e in pairs(s.district.receipts) do
+   assert(e.id==id and s.personnel[e.faction].lost[id]==e.patrol,"patrol receipt mismatch")
+  end
+ end
+ for _,g in pairs(s.mobile.groups) do
+  if g.detail then
+   assert(s.district and g.task=="patrol" and g.target==s.district.node and #g.detail==2
+    and integer(g.deployment,1,s.district.serial),"patrol identity")
+   local survivors=0
+   for _,person in ipairs(g.detail) do
+    if person.dead then
+     assert(s.personnel[g.faction].lost[person.id]==g.id,"patrol death")
+    else
+     identity(g.faction,person.id);survivors=survivors+1
+    end
+   end
+   assert(survivors==g.units,"patrol personnel mismatch")
+  end
+ end
+ for _,n in pairs(s.nodes) do
+  if n.watch then
+   assert(n.garrison>0 and integer(n.watch.tours,0,1e9),"orphan watch")
+   identity(n.owner,n.watch.id)
+  end
+ end
  for _,o in pairs(s.active) do
-  if o.kind~="skirmish" and o.elapsed>0 then
+  if o.watch then
+   assert(not o.people and o.defense_reserved>0 and integer(o.watch.tours,0,1e9),"orphan mobilized watch")
+   identity(o.defender,o.watch.id)
+  end
+  if (o.kind~="skirmish" or o.parcel) and o.elapsed>0 then
    assert(integer(o.people.deployment,0,1e9),"deployment serial")
    for _,side in ipairs(sides) do
     local fid=faction(o,side)

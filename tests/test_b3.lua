@@ -1,7 +1,7 @@
 package.path="game/bin/x64/plugins/cyber_engine_tweaks/mods/NightCityGangDominionLab/?.lua;tests/?.lua;"..package.path
 local M=require("core")
 local function context(node)
- return {identity_verified=true,checkpoint_id="b3",session_id="stage",game_seconds=0,free_roam=true,prologue_done=true,
+ return {identity_verified=true,checkpoint_id="b3",session_id="stage",game_seconds=0,free_roam=true,dialogue=false,cutscene=false,apartment=false,prologue_done=true,
   player_alive=true,scene_verified=true,quest_protected=false,safe_zone=false,native_encounter=false,
   loading=false,paused=false,fast_travel=false,menu_open=false,in_combat=false,
   lab_spawn_verified=true,spawn_out_of_view=true,spawn_navmesh_verified=true,spawn_quest_clear=true,

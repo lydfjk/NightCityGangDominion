@@ -76,7 +76,7 @@ function World:hit(actor,evt)
  if not who or not victim or key(src)~=who or key(evt.target)~=victim then return end
  return victim,who,p
 end
-function World:points(c,post)
+function World:points(c,post,turn)
  local api=self.api
  local f=api.Game.GetCameraSystem():GetActiveCameraForward()
  if not f or math.abs(f.z)>.65 then return end
@@ -100,7 +100,9 @@ function World:points(c,post)
   return check(post.a[1],post.a[2],post.a[3]),check(post.b[1],post.b[2],post.b[3])
  end
  local function ambush(side)
-  return check(pos.x-16*f.x+side*f.y,pos.y-16*f.y-side*f.x,pos.z)
+  local cos,sin=math.cos(turn or 0),math.sin(turn or 0)
+  local x,y=f.x*cos-f.y*sin,f.x*sin+f.y*cos
+  return check(pos.x-16*x+side*y,pos.y-16*y-side*x,pos.z)
  end
  return ambush(-2.5),ambush(2.5)
 end
@@ -112,7 +114,8 @@ function World:jobsClear(c,post)
  local pins=api.Game.GetMappinSystem():GetMappins(api.gamemappinsMappinTargetType.World)
  if type(pins)~="table" then return false end
  for _,pin in ipairs(pins) do
-  if api.IsDefined(pin) and pin:IsActive() and (pin:IsPlayerTracked() or pin:IsQuestMappin()
+  if api.IsDefined(pin) and pin:IsActive()
+    and (pin:IsPlayerTracked() or pin:IsQuestMappin()
     or pin:IsQuestAreaMappin() or pin:IsQuestEntityMappin() or pin:IsQuestNPCMappin()) then
    local v=pin:GetWorldPosition()
    local p=c.position
@@ -121,20 +124,28 @@ function World:jobsClear(c,post)
  end
  return true
 end
+local blockers={"systems","safe area","prevention area","target component","foreign managed NPC",
+ "quest or companion","dialogue or scene","bystander","noncivilian"}
 function World:clear(c,g)
  local a,b=g.a,g.b
  local post=g.post
- if not post and c.zone~=1 then return false end
- return self:jobsClear(c,post)
-  and c.player:NGDCWAreaClear(a,b,not post)==true
+ if not post and c.zone~=1 then return false,"zone" end
+ if not self:jobsClear(c,post) then return false,"jobs or mappins" end
+ if not self.street then return c.player:NGDCWAreaClear(a,b,not post)==true end
+ local code=c.player:NGDGangBlock(a,b)
+ if code~=0 then return false,blockers[code] or "unknown area status" end
+ return true
 end
-function World:tag(i) return self.api.CName.new("NGD_CW_Slot"..i) end
-function World:owner() return self.api.CName.new("NGD_CW_Auto") end
+function World:tag(i)
+ return self.api.CName.new(self.street and ("NGD_Gang_"..self.d.epoch.."_"..self.street.."_"..i) or "NGD_CW_Slot"..i)
+end
+function World:owner() return self.api.CName.new(self.street and "NGD_Gang" or "NGD_CW_Auto") end
 -- Reserve both unique tags before issuing either asynchronous request.
 function World:prepare(c,g)
  if #c.world:GetTaggedIDs(self:owner())~=0 then return false end
  for i=1,2 do
-  local row=Records.get(g.id,g.kind,i)
+  local row
+  if self.street then row=g.rows and g.rows[i] else row=Records.get(g.id,g.kind,i) end
   local tag=self:tag(i)
   if not row or not self.d:audit(row) or #c.world:GetTaggedIDs(tag)~=0 then return false end
   local spec=self.d:prepare({world=c.world,position=i==1 and g.a or g.b,
@@ -163,6 +174,7 @@ function World:order(c,s,attack)
  local actor=c.world:GetEntity(s.id)
  if not self.api.IsDefined(actor) or key(actor)~=s.key or actor:IsQuest()~=false then return false end
  if attack then return c.player:NGDCWEngage(actor)==true end
+ if self.street and c.player:NGDPrepare(actor)~=true then return false end
  local agent,target=actor:GetAttitudeAgent(),c.player:GetAttitudeAgent()
  local neutral=self.api.EAIAttitude.AIA_Neutral
  if not self.api.IsDefined(agent) or not self.api.IsDefined(target) or not neutral then return false end
@@ -175,12 +187,27 @@ function World:retire(world,s)
  if not s.requested then return true end
  local ids=world:GetTaggedIDs(s.tag)
  if #ids==0 then
-  if not s.id then return true end
+  if not s.id then return not self.street end
   local v=self.d:inspect(world,s.id,s.tag,s.record)
   return v~=nil and v.absent==true
  end
  if #ids~=1 or world:IsTagged(ids[1],self:owner())~=true then return false end
  if s.key and s.key~=Driver.entityKey(ids[1]) then return false end
+ if self.street then
+  local v=self.d:inspect(world,ids[1],s.tag,s.record)
+  if not v or not v.owned or v.attached and not v.record then return false end
+  s.id=ids[1];s.key=Driver.entityKey(s.id)
+  if v.attached then
+   local actor=world:GetEntity(s.id)
+   if actor:NGDTemporaryActor()~=true then return false end
+   if s.down and not s.sent and s.reclaimed==nil and (v.dead_flag or v.incapacitated) then
+    -- Retiring the entity still takes priority if the optional query fails.
+    local ok,count=pcall(function() return actor:NGDReclaimDrops(s.tag) end)
+    s.reclaimed=ok and count or -1
+    if s.reclaimed>0 then return false end
+   end
+  end
+ end
  if not s.sent then s.sent=self.d:remove(world,ids[1],s.tag)==true end
  return false
 end

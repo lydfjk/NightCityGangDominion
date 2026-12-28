@@ -1,5 +1,6 @@
 -- Paid, timed development and non-duplicating garrison reservations on synthetic nodes.
 local T={}
+local P=require("ngd_personnel")
 local function sorted(t)local a={};for k in pairs(t)do a[#a+1]=k end;table.sort(a);return a end
 local function integer(x)return type(x)=="number" and x>=0 and x%1==0 end
 local specs={fort={max=3,cash=25,supply=12,hours=24},depot={max=2,cash=20,supply=10,hours=24},economy={max=2,cash=35,supply=14,hours=36}}
@@ -14,20 +15,29 @@ function T.fort(n)return 1+.12*n.levels.fort end
 function T.reserved(s,fid)local k=0;for _,n in pairs(s.nodes)do if n.owner==fid then k=k+n.garrison end end;return k end
 function T.adjust(s,fid,node,count,committed)
  local n,f=s.nodes[node],s.factions[fid]
- if not n or not f or n.owner~=fid or n.state~="stable" or f.state~="active" or s.node_ops[node] or not integer(count) then return nil,"ineligible reservation" end
+ local pending=n and n.state=="stabilizing" and n.holder==fid
+ if not n or not f or n.owner~=fid or not (n.state=="stable" or pending)
+  or not (f.state=="active" or pending and f.state=="returning") or s.node_ops[node]
+  or n.protected or not integer(count) then return nil,"ineligible reservation" end
  local total=T.reserved(s,fid)-n.garrison+count
- if count>math.max(2,math.floor(f.units*.20)) or total>math.floor(f.units*.4) or total+committed>f.units then return nil,"insufficient mobile forces" end
+ if count>math.max(2,math.floor(f.units*.20)) or total>math.max(pending and 1 or 0,math.floor(f.units*.4)) or total+committed>f.units then return nil,"insufficient mobile forces" end
  if n.garrison==count then return nil,"unchanged reservation" end
+ if count==0 then P.release(s,fid,n.watch);n.watch=nil
+ elseif not n.watch then n.watch=P.take(s,fid) end
  local old=n.garrison;n.garrison=count;n.garrison_changed_at=s.hour;s.development.garrison_changes=s.development.garrison_changes+1
  event(s,"garrison_order",{faction=fid,node=node,from=old,to=count});return true
 end
 function T.take(s,node,n)
- local t=s.nodes[node];local v=math.min(t.garrison,n);t.garrison=t.garrison-v;return v
+ local t=s.nodes[node];local v=math.min(t.garrison,n);t.garrison=t.garrison-v
+ if v>0 and t.garrison==0 then local watch=t.watch;t.watch=nil;return v,watch end
+ return v
 end
 function T.return_defense(s,o)
  if o.defender and s.nodes[o.node].owner==o.defender then
   local n=s.nodes[o.node];n.garrison=n.garrison+math.min(o.defense_reserved or 0,o.defense_alloc)
+  if n.garrison>0 and not n.watch then n.watch=o.watch;o.watch=nil end
  end
+ P.release(s,o.defender,o.watch);o.watch=nil
 end
 function T.start(s,fid,node,kind,authority)
  local n,f,sp=s.nodes[node],s.factions[fid],specs[kind]
@@ -44,8 +54,31 @@ end
 function T.capture(s,node)
  local n=s.nodes[node]
  if n.building then local o=s.development.orders[n.building];o.state="cancelled";o.finished=s.hour;n.building=nil;event(s,"development_cancelled",{id=o.id,node=node}) end
- n.garrison=0
+ P.release(s,n.owner,n.watch);n.watch=nil;n.garrison=0
  for k in pairs(n.levels)do n.levels[k]=math.max(0,n.levels[k]-1) end
+end
+function T.requirements(s,node)
+ local n=s.nodes[node]
+ if not n or n.state~="stabilizing" then return end
+ local inbound
+ for id,sh in pairs(s.logistics.in_transit) do
+  if sh.faction==n.holder and sh.target==node then inbound=id end
+ end
+ return {hours=math.max(0,n.stable_at-s.hour),supplies=math.max(0,4-n.stock),inbound=inbound,
+  fighter=n.watch and n.watch.id,contested=s.node_ops[node]~=nil,holder=n.holder}
+end
+-- Routine relief brings only the deficit, paid out of the holder's stock.
+-- A shipment already en route has priority. Never charge twice on reload.
+function T.secure(s,M,node)
+ local r=T.requirements(s,node)
+ if not r or r.contested or r.hours>0 or r.supplies>0 and r.inbound then return end
+ local n,f=s.nodes[node],s.factions[r.holder]
+ if n.protected or f.supply<r.supplies then return end
+ if n.garrison==0 and not T.adjust(s,r.holder,node,1,M.committed(s,r.holder)) then return end
+ if not n.watch then n.watch=P.take(s,r.holder) end
+ f.supply=f.supply-r.supplies;n.stock=n.stock+r.supplies
+ event(s,"watch_ready",{node=node,faction=r.holder,unit=n.watch.id,issued=r.supplies})
+ return true
 end
 function T.tick(s)
  for _,node in ipairs(sorted(s.nodes))do local n=s.nodes[node]

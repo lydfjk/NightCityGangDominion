@@ -1,5 +1,4 @@
--- Independent career ledger. All quest confirmations are lab adapter events,
--- not verified Cyberpunk quest completion. No base game facts are modified.
+-- Independent career ledger. Lab tasks and in-world reconnaissance share settlement.
 local C={}
 local D=require("ngd_assignments")
 local function cap(x,a,b) return math.max(a,math.min(b,x)) end
@@ -29,7 +28,7 @@ local function advance(s)
 end
 local function task(s,faction,kind)
  local p=s.player;p.serial=p.serial+1;local id="task"..p.serial
- p.tasks[id]={id=id,faction=faction,kind=kind,theme=specialties[faction],state="offered",offered=s.hour}
+ p.tasks[id]={id=id,faction=faction,kind=kind,theme=specialties[faction],state="offered",offered=s.hour,affiliation=p.affiliation}
  return id
 end
 function C.offer_entry(s,faction)
@@ -78,7 +77,8 @@ function C.field_outcome(s,id,mission,status)
 end
 function C.accept(s,id)
  local p=s.player;local t=p.tasks[id]
- if not t or t.state~="offered" or p.active_task then return nil,"not offered or busy" end
+ if not t or t.state~="offered" or p.active_task or t.affiliation~=p.affiliation then return nil,"not offered or busy" end
+ if not s.lab_only and not t.chain then return nil,"field assignment required" end
  if (t.kind=="entry" or t.kind=="territory_contract") and p.member then return nil,"already affiliated" end
  if t.kind~="entry" and t.kind~="territory_contract" and p.member~=t.faction then return nil,"wrong affiliation" end
  if t.kind=="entry" and s.factions[t.faction].state~="active" then return nil,"faction unavailable" end
@@ -133,11 +133,13 @@ end
 -- Retain the original explicit outcome fixture for old simulations. A contact
 -- assignment always needs its own stage observations, including after restore.
 function C.resolve(s,id,success)
+ if not s.lab_only then return nil,"objective evidence required" end
  local t=s.player.tasks[id]
  if t and t.chain then return nil,"objective evidence required" end
  return resolve(s,id,success)
 end
 function C.assignment(s,fid,kind)
+ if not s.lab_only and (fid~="TC" or kind~="entry") then return nil,"contact unavailable" end
  local f=s.factions[fid]
  if not f or f.state~="active" or s.player.member and s.player.member~=fid then return nil,"wrong contact" end
  local id,err
@@ -159,7 +161,9 @@ function C.decline(s,id)
 end
 function C.observe(s,e,c)
  local p=s.player;local t=p.tasks[p.active_task]
- local result,err=D.observe(s,t,e,c)
+ local result,err
+ if s.lab_only then result,err=D.observe(s,t,e,c)
+ else result,err=D.recon(s,t,e) end
  if not result then return nil,err end
  if result=="progress" then return D.describe(t) end
  local success=result=="success"

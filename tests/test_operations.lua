@@ -6,7 +6,7 @@ local count=0
 local function test(name,fn) fn();count=count+1;print("PASS "..name) end
 local function context(node)
  return {identity_verified=true,checkpoint_id="ops",session_id="visit",game_seconds=0,
-  free_roam=true,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,
+  free_roam=true,dialogue=false,cutscene=false,apartment=false,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,
   safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,
   in_combat=false,lab_spawn_verified=true,spawn_out_of_view=true,spawn_navmesh_verified=true,
   spawn_quest_clear=true,geo_verified=true,lab_geometry=true,node_id=node}
@@ -410,7 +410,10 @@ test("permanent garrison casualties survive reload, reject duplicates and return
  damaged.active[o.id].defense_reserved=3;assert(not pcall(M.restore,damaged))
  assert(M.cancel_operation(s,o.id,true) and F.used(s)==0 and s.nodes.ML01.garrison==2)
  s=reload(s)
- assert(#s.personnel.ML.standby==alloc-1 and s.personnel.ML.lost[record.id]==o.id)
+ -- The named watch is now reserved outside the standby list.
+ local watch=assert(s.nodes.ML01.watch)
+ assert(watch.id~=record.id and #s.personnel.ML.standby+1==alloc-1 and s.personnel.ML.lost[record.id]==o.id)
+ for _,u in ipairs(s.personnel.ML.standby) do assert(u.id~=watch.id and u.id~=record.id) end
  assert(s.factions.ML.units==units-1 and M.committed(s,"ML")==0)
 end)
 test("observed wave loss has a unique ID and never consumes permanent personnel",function()

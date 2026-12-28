@@ -71,13 +71,13 @@ end
 function O.describe(o)
  local g=O.goal(o)
  return {operation=o.id,node=o.node,phase=o.phase,goal=g.name,task=g.task,seconds=duration(o),
-  progress=o.progress,task_done=o.task_done==true,mode=o.mode,synthetic=true,live_allowed=false}
+  progress=o.progress,task_done=o.task_done==true,mode=o.mode,synthetic=not o.parcel,live_allowed=o.parcel~=nil}
 end
 -- A single operation clock per phase, shared even by opposing projections.
 -- A released lease cannot erase progress or allow a second roll in the same interval.
 function O.observe(s,o,lease,e)
  local g=O.goal(o)
- if type(e)~="table" or e.synthetic~=true or e.verified~=true or e.operation~=o.id or e.node~=o.node
+ if not s.lab_only or type(e)~="table" or e.synthetic~=true or e.verified~=true or e.operation~=o.id or e.node~=o.node
   or e.hour~=s.hour or e.phase~=o.phase or e.wave~=lease.wave or e.goal~=g.name
   or not integer(e.tick,(o.objective_tick or 0)+1,1e9) then return nil,"stale or mismatched objective" end
  local delta=0
@@ -108,6 +108,7 @@ function O.next_phase(o)
  o.phase=o.phase+1
  o.progress,o.stalled,o.best=0,0,0
  o.objective_tick,o.task_done=nil,nil
+ o.disabled=nil -- A downed opponent only clears the position in the current phase.
 end
 function O.validate(s,o)
  assert(goals[o.phases] and integer(o.phase,1,o.phases) and type(o.progress)=="number" and o.progress> -60 and o.progress<100,"phase progress")

@@ -9,12 +9,20 @@ local function integer(n,lo,hi)return type(n)=="number" and n==n and n%1==0 and 
 function F.init(s)s.field={leases={},wave_receipts={}}end
 function F.used(s)local n=0;for _,v in pairs(s.field.leases)do n=n+v.units+((v.carrier or v.truck) and 1 or 0) end;return n end
 function F.available(s)return math.max(0,s.npc_cap-F.used(s))end
-local function gate(c)
- if type(c)~="table" then return false end
- if c.dialogue or c.cutscene or c.apartment then return false end
- for _,k in ipairs({"free_roam","prologue_done","player_alive","scene_verified","lab_spawn_verified","spawn_out_of_view","spawn_navmesh_verified","spawn_quest_clear"})do if c[k]~=true then return false end end
- for _,k in ipairs({"quest_protected","safe_zone","native_encounter","loading","paused","fast_travel","menu_open","in_combat"})do if c[k]~=false then return false end end
+function F.context(c)
+ if type(c)~="table" then return false,"no context" end
+ for _,key in ipairs({"dialogue","cutscene","apartment"}) do
+  if c[key]~=false and not (c[key]==nil and c.protected_scenes_clear==true) then return false,key end
+ end
+ for _,k in ipairs({"free_roam","prologue_done","player_alive","scene_verified"}) do
+  if c[k]~=true then return false,k end
+ end
+ for _,k in ipairs({"quest_protected","safe_zone","native_encounter","loading","paused","fast_travel","menu_open","in_combat"})do if c[k]~=false then return false,k end end
  return true
+end
+local function gate(c)
+ return F.context(c) and c.lab_spawn_verified==true and c.spawn_out_of_view==true
+  and c.spawn_navmesh_verified==true and c.spawn_quest_clear==true
 end
 F.gate=gate
 local function at(c,node)return c.geo_verified==true and c.lab_geometry==true and c.node_id==node end
@@ -101,6 +109,7 @@ function F.operation(s,M,opid,side,wanted,c)
  end
  local lease,err=reserve(s,id,"operation",opid,fid,max,1,roles,o.phase,arrival,s.tactical_level,c,team)
  if lease then
+  lease.tactical.objective=side=="attack" and "raid" or "hold"
   lease.wave=wave;s.field.wave_receipts[id]=wave
   if last.id then lease.wave_id=last.id;last.state="projected" end
   if last.id and o.kind=="territorial" then lease.side=side;lease.deployment=last.id end
@@ -117,7 +126,7 @@ function F.detachment(s,M,opid,side,wanted,c)
  local limit=math.min(wanted,F.available(s))
  for _,u in ipairs(o.people[side]) do
   if #team==limit then break end
-  if not u.dead then team[#team+1]={id=u.id,role=u.role} end
+  if P.deployable(u) then team[#team+1]={id=u.id,role=u.role} end
  end
  if #team==0 then return nil,"no troops or slots" end
  local fid=side=="attack" and o.attacker or o.defender

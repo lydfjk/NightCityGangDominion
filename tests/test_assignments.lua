@@ -3,7 +3,7 @@ local M=require("core")
 local C,J,H,P=M.career,M.interactions,M.threats,require("ngd_persistence")
 local function context(node)
  return {identity_verified=true,checkpoint_id="paths",session_id="lab",game_seconds=0,
-  free_roam=true,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,
+  free_roam=true,dialogue=false,cutscene=false,apartment=false,prologue_done=true,player_alive=true,scene_verified=true,quest_protected=false,
   safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,
   in_combat=false,geo_verified=true,lab_geometry=true,node_id=node,implant_value=1}
 end

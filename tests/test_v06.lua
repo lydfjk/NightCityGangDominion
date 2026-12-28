@@ -6,7 +6,7 @@ local function test(name,fn)io.write("TEST "..name.." ... ");io.flush();fn();cou
 local function eq(a,b)if type(a)~=type(b)then return false end;if type(a)~="table"then return a==b end;for k,v in pairs(a)do if not eq(v,b[k])then return false end end;for k in pairs(b)do if a[k]==nil then return false end end;return true end
 local function clone(a)if type(a)~="table"then return a end;local t={};for k,v in pairs(a)do t[k]=clone(v)end;return t end
 local function ctx(o)
- local c={identity_verified=true,checkpoint_id="v06_lab",session_id="session1",game_seconds=0,scene_verified=true,free_roam=true,prologue_done=true,player_alive=true,quest_protected=false,safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,in_combat=false,geo_verified=true,lab_geometry=true,node_id="TC02",implant_value=1,street_risk=1,night=true,lab_spawn_verified=true,spawn_out_of_view=true,spawn_navmesh_verified=true,spawn_quest_clear=true,lab_road_verified=true,lab_air_verified=true}
+ local c={identity_verified=true,checkpoint_id="v06_lab",session_id="session1",game_seconds=0,scene_verified=true,free_roam=true,dialogue=false,cutscene=false,apartment=false,prologue_done=true,player_alive=true,quest_protected=false,safe_zone=false,native_encounter=false,loading=false,paused=false,fast_travel=false,menu_open=false,in_combat=false,geo_verified=true,lab_geometry=true,node_id="TC02",implant_value=1,street_risk=1,night=true,lab_spawn_verified=true,spawn_out_of_view=true,spawn_navmesh_verified=true,spawn_quest_clear=true,lab_road_verified=true,lab_air_verified=true}
  for k,v in pairs(o or {})do c[k]=v end;return c
 end
 local function fresh(o)return M.new(o or {seed=71,ai=false})end

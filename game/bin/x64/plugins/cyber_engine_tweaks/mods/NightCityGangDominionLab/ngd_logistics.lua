@@ -59,9 +59,12 @@ function L.route(s,fid,target,relief)
  if not best then best={source=nil,target=target,distance=12,foreign=0,cost=12,hours=24,efficiency=.55,external=true} end
  return best
 end
+local function receives(n,fid)
+ return n and n.owner==fid and (n.state=="stable" or n.state=="stabilizing" and n.holder==fid)
+end
 function L.dispatch(s,fid,target,amount,relief,depot)
  local f,n=s.factions[fid],s.nodes[target]
- if not f or not n or n.owner~=fid or n.state~="stable" or L.offline(s,target)
+ if not f or not receives(n,fid) or L.offline(s,target)
   or type(amount)~="number" or amount~=amount or amount%1~=0 or amount<=0 or not depot and amount>f.supply then return nil,"invalid shipment" end
  if depot then
   local d=s.nodes[depot]
@@ -101,7 +104,7 @@ function L.tick(s,M)
   if s.hour>=sh.eta then
    local n=s.nodes[sh.target];local received=0
    local seized=M.convoys.resolve(s,M,sh)
-   if not sh.stranded and n.owner==sh.faction and n.state=="stable" and not L.offline(s,sh.target) then
+   if not sh.stranded and receives(n,sh.faction) and not L.offline(s,sh.target) then
     -- Route efficiency models abstract transit losses, actual destination stock capped.
     local guard=M.convoys.guard(s,sh)
     local efficiency=math.min(1,sh.route.efficiency+(guard and guard.units*.02 or 0))
